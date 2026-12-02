@@ -1,0 +1,67 @@
+﻿using System.Net.Http.Json;
+using System.Text.Json;
+using APIQA.Application.Interfaces;
+using APIQA.Domain.Exceptions;
+using Microsoft.Extensions.Configuration;
+
+namespace APIQA.Infrastructure.ExternalServices;
+
+public class GrafanaK6Service : ILoadTester
+{
+    private readonly HttpClient _http;
+    private readonly string _base;
+
+    public GrafanaK6Service(IHttpClientFactory factory, IConfiguration cfg)
+    {
+        _http = factory.CreateClient("k6");
+        _base = (cfg["K6:BaseUrl"] ?? "http://k6:6565").TrimEnd('/');
+    }
+
+    public async Task<bool> IsAvailableAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var resp = await _http.GetAsync($"{_base}/health", ct);
+            return resp.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public async Task<K6Perf> MeasureAsync(
+        string method, string url, string? authorization,
+        int latencySamples, int iterations, int vus,
+        CancellationToken ct = default)
+    {
+        using var resp = await _http.PostAsJsonAsync($"{_base}/run", new
+        {
+            url,
+            method,
+            authorization,
+            latencySamples,
+            iterations,
+            vus
+        }, ct);
+        var text = await resp.Content.ReadAsStringAsync(ct);
+        if (!resp.IsSuccessStatusCode)
+            throw new DomainException($"k6 недоступен: {(int)resp.StatusCode} {Trim(text)}");
+        using var doc = JsonDocument.Parse(text);
+        var root = doc.RootElement;
+        return new K6Perf(
+            Num(root, "p50Ms"),
+            Num(root, "p95Ms"),
+            Num(root, "ttfbMs"),
+            Num(root, "rps"),
+            Num(root, "errorRate"));
+    }
+
+    private static double Num(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value) && value.TryGetDouble(out var number)
+            ? Math.Max(number, 0)
+            : 0;
+
+    private static string Trim(string text) =>
+        text.Length <= 300 ? text : text[..300];
+}

@@ -1,0 +1,13 @@
+ARG DOTNET_TAG=10.0
+FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_TAG} AS build
+WORKDIR /src
+COPY Directory.Build.props ./
+COPY src/APIQA.FileService ./APIQA.FileService
+RUN dotnet publish APIQA.FileService/APIQA.FileService.csproj -c Release -o /out /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:${DOTNET_TAG}
+WORKDIR /app
+COPY --from=build /out ./
+ENV ASPNETCORE_URLS=http://+:8080
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "APIQA.FileService.dll"]

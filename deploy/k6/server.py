@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+import json
+import os
+import subprocess
+import tempfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+SCRIPT = "/app/perf.js"
+K6 = "/usr/local/bin/k6"
+METHODS = {"GET", "HEAD", "OPTIONS", "POST"}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/health":
+            self.send_error(404)
+            return
+        self._json(200, {"ok": True})
+
+    def do_POST(self):
+        if self.path != "/run":
+            self.send_error(404)
+            return
+        length = int(self.headers.get("Content-Length", "0"))
+        try:
+            body = json.loads(self.rfile.read(length) or b"{}")
+        except json.JSONDecodeError:
+            self._json(400, {"error": "некорректный JSON"})
+            return
+        url = str(body.get("url") or "")
+        method = str(body.get("method") or "GET").upper()
+        if not (url.startswith("http://") or url.startswith("https://")):
+            self._json(400, {"error": "url должен быть http или https"})
+            return
+        if method not in METHODS:
+            self._json(400, {"error": "метод не поддерживается"})
+            return
+        try:
+            latency = run_k6("latency", url, method, body)
+            load = run_k6("load", url, method, body)
+        except Exception as ex:
+            self._json(502, {"error": str(ex)})
+            return
+        self._json(200, {
+            "p50Ms": metric(latency, "http_req_duration", "med"),
+            "p95Ms": metric(latency, "http_req_duration", "p(95)"),
+            "ttfbMs": metric(latency, "http_req_waiting", "med"),
+            "errorRate": metric(latency, "http_req_failed", "rate"),
+            "rps": metric(load, "http_reqs", "rate"),
+        })
+
+    def log_message(self, fmt, *args):
+        return
+
+    def _json(self, status, payload):
+        raw = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+
+def run_k6(phase, url, method, body):
+    env = os.environ.copy()
+    env.update({
+        "TARGET_URL": url,
+        "METHOD": method,
+        "PHASE": phase,
+        "AUTHORIZATION": str(body.get("authorization") or ""),
+        "LATENCY_SAMPLES": str(clamp(body.get("latencySamples"), 5, 40, 20)),
+        "ITERATIONS": str(clamp(body.get("iterations"), 8, 200, 40)),
+        "VUS": str(clamp(body.get("vus"), 1, 32, 8)),
+    })
+    with tempfile.TemporaryDirectory() as folder:
+        summary = os.path.join(folder, "summary.json")
+        proc = subprocess.run(
+            [K6, "run", "--quiet", "--summary-export", summary, SCRIPT],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=45,
+        )
+        if proc.returncode not in (0, 99) or not os.path.exists(summary):
+            detail = (proc.stderr or proc.stdout or "k6 завершился с ошибкой").strip()
+            raise RuntimeError(detail[-400:])
+        with open(summary, encoding="utf-8") as handle:
+            return json.load(handle)
+
+
+def metric(summary, name, key):
+    values = summary.get("metrics", {}).get(name, {})
+    if isinstance(values, dict) and "values" in values:
+        values = values["values"]
+    try:
+        return float(values.get(key) or 0)
+    except (TypeError, ValueError, AttributeError):
+        return 0.0
+
+
+def clamp(value, low, high, default):
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        number = default
+    return min(high, max(low, number))
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("0.0.0.0", 6565), Handler).serve_forever()

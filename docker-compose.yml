@@ -1,0 +1,215 @@
+name: apiqa
+# cp .env.example .env && docker compose up -d --build
+# + ZAP: docker compose -f docker-compose.yml -f docker-compose.zap.yml up -d --build
+services:
+  postgres:
+    image: postgres:14-alpine
+    container_name: apiqa-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: apiqa
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+    ports:
+      - "127.0.0.1:5438:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d apiqa"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [apiqa-net]
+
+  minio:
+    image: minio/minio:RELEASE.2024-10-02T17-50-41Z
+    container_name: apiqa-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    ports:
+      - "9010:9000"
+      - "9011:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+    networks: [apiqa-net]
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: apiqa-api
+    restart: unless-stopped
+    environment:
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__Default=Host=postgres;Database=apiqa;Username=app;Password=${POSTGRES_PASSWORD:-app}
+      - Jwt__Key=${JWT_KEY:?задайте JWT_KEY в .env}
+      - Jwt__Issuer=APIQA
+      - Jwt__Audience=APIQA
+      - Auth__Enabled=true
+      - Auth__Keys__0__Name=jenkins
+      - Auth__Keys__0__Key=${API_KEY_CI:?задайте API_KEY_CI в .env}
+      - Auth__Keys__0__Role=ci
+      - Auth__Keys__1__Name=dashboard
+      - Auth__Keys__1__Key=${API_KEY_VIEWER:?задайте API_KEY_VIEWER в .env}
+      - Auth__Keys__1__Role=viewer
+      - Users__0__Username=muzhikpayev.sh@udp-rk.kz
+      - Users__0__DisplayName=Мужикпаев Шарип Александрович
+      - Users__0__Password=${ADMIN_PASSWORD:-Admin123!}
+      - Users__0__Role=admin
+      - Users__1__Username=asankhan.aa@udp-rk.kz
+      - Users__1__DisplayName=Асанхан Алимхан Айвазханулы
+      - Users__1__Password=${ADMIN_PASSWORD:-Admin123!}
+      - Users__1__Role=admin
+      - Users__2__Username=user1
+      - Users__2__DisplayName=user1
+      - Users__2__Password=${VIEWER_PASSWORD:-User123!}
+      - Users__2__Role=viewer
+      - Users__3__Username=operator1
+      - Users__3__DisplayName=operator1
+      - Users__3__Password=${OPERATOR_PASSWORD:-Operator123!}
+      - Users__3__Role=operator
+      - Auth__Keys__2__Name=operator
+      - Auth__Keys__2__Key=${API_KEY_OPERATOR:-}
+      - Auth__Keys__2__Role=operator
+      - Zap__BaseUrl=http://zap:8090
+      - K6__BaseUrl=http://k6:6565
+      - SourceTools__BaseUrl=http://source-tools:6570
+      - Zap__ApiKey=${ZAP_API_KEY:-}
+      - FileService__BaseUrl=http://file-service:8080
+      - Prometheus__BaseUrl=http://prometheus:9090
+      - Jaeger__QueryUrl=http://jaeger:16686
+      - OpenTelemetry__OtlpEndpoint=http://jaeger:4317
+      - Cors__Origins__0=http://localhost:3000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      k6:
+        condition: service_started
+      source-tools:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - api_dpkeys:/app/dpkeys
+    networks: [apiqa-net]
+
+  source-tools:
+    build:
+      context: ./deploy/source-tools
+    container_name: apiqa-source-tools
+    restart: unless-stopped
+    environment:
+      SOURCE_ROOT: /sources
+      SOURCE_HOST_PREFIX: ${SOURCE_HOST_PATH:-C:/Projects}
+    volumes:
+      - ${SOURCE_HOST_PATH:-C:/Projects}:/sources:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:6570:6570"
+    networks: [apiqa-net]
+
+  k6:
+    build:
+      context: ./deploy/k6
+    container_name: apiqa-k6
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:6565:6565"
+    networks: [apiqa-net]
+
+  file-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.fileservice
+    container_name: file-service
+    restart: unless-stopped
+    environment:
+      - ASPNETCORE_URLS=http://+:8080
+      - MinIO__Endpoint=minio:9000
+      - MinIO__AccessKey=${MINIO_ROOT_USER:-minioadmin}
+      - MinIO__SecretKey=${MINIO_ROOT_PASSWORD:-minioadmin}
+      - MinIO__UseSSL=false
+    depends_on: [minio]
+    ports:
+      - "127.0.0.1:8082:8080"
+    networks: [apiqa-net]
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.gateway
+    container_name: apiqa-gateway
+    restart: unless-stopped
+    environment:
+      - ASPNETCORE_URLS=http://+:8080
+      - Jwt__Key=${JWT_KEY:?задайте JWT_KEY в .env}
+      - Cors__Origins__0=http://localhost:3000
+    ports:
+      - "8080:8080"
+    depends_on: [api, file-service]
+    networks: [apiqa-net]
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: apiqa-web
+    restart: unless-stopped
+    ports:
+      - "3010:80"
+    depends_on: [gateway]
+    networks: [apiqa-net]
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    networks: [apiqa-net]
+
+  grafana:
+    image: grafana/grafana:11.2.2
+    container_name: grafana
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+      - GF_USERS_DEFAULT_THEME=dark
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "3001:3000"
+    depends_on: [prometheus]
+    networks: [apiqa-net]
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    container_name: jaeger
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+    networks: [apiqa-net]
+
+volumes:
+  pgdata:
+  minio_data:
+  grafana_data:
+  api_dpkeys:
+
+networks:
+  apiqa-net:
+    name: apiqa-net

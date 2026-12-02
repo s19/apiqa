@@ -1,0 +1,9 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="480" height="160" viewBox="0 0 480 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path id="throughput-area" d="M0 23.75L16 27.5L32 20L48 15L64 46.25L80 45L96 77.5L112 102.5L128 121.25L144 135L160 143.75L176 147.5L192 146.25L208 115L224 110L240 98.75L256 90L272 77.5L288 43.75L304 31.25L320 13.75L336 3.75L352 8.75L368 0L384 17.5L400 27.5L416 26.25L432 32.5L448 31.25L464 40L480 43.75V160H0V23.75Z" fill="url(#paint0_linear_0_84)"/>
+<defs>
+<linearGradient id="paint0_linear_0_84" x1="240" y1="0" x2="240" y2="160" gradientUnits="userSpaceOnUse">
+<stop stop-color="#10B981" stop-opacity="0.188235"/>
+<stop offset="1" stop-color="#10B981" stop-opacity="0.0117647"/>
+</linearGradient>
+</defs>
+</svg>

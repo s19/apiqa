@@ -1,0 +1,31 @@
+services:
+  zap:
+    image: ${ZAP_IMAGE:-zaproxy/zap-stable:2.15.0}
+    container_name: zap
+    restart: unless-stopped
+    command: >
+      zap.sh -daemon -host 0.0.0.0 -port 8090
+             -config api.addrs.addr.name=.*
+             -config api.addrs.addr.regex=true
+             -config api.key=${ZAP_API_KEY:?задайте ZAP_API_KEY в .env}
+    ports:
+      - "127.0.0.1:8090:8090"
+    networks: [apiqa-net]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8090/JSON/core/view/version/?apikey=${ZAP_API_KEY}"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  api:
+    environment:
+      - Zap__BaseUrl=http://zap:8090
+      - Zap__ApiKey=${ZAP_API_KEY:?задайте ZAP_API_KEY в .env}
+    depends_on:
+      zap:
+        condition: service_healthy
+
+networks:
+  apiqa-net:
+    name: apiqa-net

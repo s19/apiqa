@@ -1,0 +1,40 @@
+// Короткий сценарий ТЗ §2.5.1: scripts/pipeline_assess.py
+pipeline {
+    agent any
+    parameters {
+        string(name: 'BACKEND_URL', defaultValue: 'http://gateway:8080')
+        string(name: 'PROJECT_NAME', defaultValue: '')
+        string(name: 'PROJECT_ID', defaultValue: '')
+        string(name: 'BASE_URL', defaultValue: '')
+        string(name: 'OPENAPI_URL', defaultValue: '')
+        booleanParam(name: 'FAIL_ON_WARN', defaultValue: true)
+        string(name: 'TARGET_CONTAINER', defaultValue: '')
+    }
+    environment {
+        QUALITY_API_KEY_CI = credentials('QUALITY_API_KEY_CI')
+    }
+    stages {
+        stage('Assess') {
+            steps {
+                script {
+                    def extra = params.FAIL_ON_WARN ? '' : '--no-fail-on-warn'
+                    def cpu = ''
+                    if (params.TARGET_CONTAINER?.trim()) {
+                        sh 'python3 scripts/sample_resources.py --container "$TARGET_CONTAINER" > resources.json || true'
+                        cpu = '--cpu $(python3 -c "import json;print(json.load(open(\\"resources.json\\")).get(\\"cpuUsage\\",0.5))") --memory $(python3 -c "import json;print(json.load(open(\\"resources.json\\")).get(\\"memoryUsage\\",0.5))")'
+                    }
+                    sh """
+                      python3 scripts/pipeline_assess.py \\
+                        --url '${params.BACKEND_URL}' \\
+                        --api-key "\$QUALITY_API_KEY_CI" \\
+                        --project-id '${params.PROJECT_ID}' \\
+                        --project-name '${params.PROJECT_NAME}' \\
+                        --base-url '${params.BASE_URL}' \\
+                        --openapi '${params.OPENAPI_URL}' \\
+                        ${extra} ${cpu}
+                    """
+                }
+            }
+        }
+    }
+}

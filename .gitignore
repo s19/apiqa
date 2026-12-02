@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+.env
+dpkeys/
+src/APIQA.API/dpkeys/
+node_modules/
+dist/
+quality-out/
+*.log
+TestResults/
+src/ApiQuality.Web/

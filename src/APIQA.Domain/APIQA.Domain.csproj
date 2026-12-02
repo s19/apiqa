@@ -1,0 +1,5 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>APIQA.Domain</RootNamespace>
+  </PropertyGroup>
+</Project>

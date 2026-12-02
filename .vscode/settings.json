@@ -1,0 +1,16 @@
+{
+  "dotnet.defaultSolution": "APIQA.sln",
+  "dotnet.dotnetPath": "C:\\Program Files\\dotnet",
+  "omnisharp.dotnetPath": "C:\\Program Files\\dotnet",
+  "omnisharp.useModernNet": true,
+  "dotnetAcquisitionExtension.existingDotnetPath": [
+    {
+      "extensionId": "ms-dotnettools.csharp",
+      "path": "C:\\Program Files\\dotnet\\dotnet.exe"
+    },
+    {
+      "extensionId": "ms-dotnettools.csdevkit",
+      "path": "C:\\Program Files\\dotnet\\dotnet.exe"
+    }
+  ]
+}
