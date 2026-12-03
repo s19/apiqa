@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using APIQA.Application.Interfaces;
 using APIQA.Application.Services;
 using APIQA.Domain.Entities;
@@ -114,9 +114,9 @@ public class OwaspZapService : ISecurityScanner
 
         foreach (var elem in arr.EnumerateArray())
         {
-            var confCode = int.Parse(Str(elem, "confidence", "0"));
+            var confCode = LevelCode(elem, "confidence");
             if (confCode == 0) continue;
-            var riskCode = int.Parse(Str(elem, "riskcode", "0"));
+            var riskCode = LevelCode(elem, "riskcode", "risk");
             alerts.Add(new ZapAlert
             {
                 AlertId = Str(elem, "id"),
@@ -139,10 +139,36 @@ public class OwaspZapService : ISecurityScanner
         var json = await _http.GetStringAsync($"{_zapBase}{relPath}", ct);
         using var doc = JsonDocument.Parse(json);
         return doc.RootElement.TryGetProperty(property, out var v) ? v.GetString() ?? "0" : "0";
-    }
+        return Str(doc.RootElement, property, "0");
 
     private static string Str(JsonElement el, string prop, string def = "") =>
-        el.TryGetProperty(prop, out var v) ? v.GetString() ?? def : def;
+    private static string Str(JsonElement el, string prop, string def = "")
+    {
+        if (!el.TryGetProperty(prop, out var v)) return def;
+        return v.ValueKind switch
+        {
+            JsonValueKind.String => v.GetString() ?? def,
+            JsonValueKind.Number => v.GetRawText(),
+            _ => def
+        };
+    }
 
+    private static int LevelCode(JsonElement el, string prop, string? nameProp = null)
+    {
+        var raw = Str(el, prop);
+        if (string.IsNullOrWhiteSpace(raw) && nameProp is not null)
+            raw = Str(el, nameProp);
+        if (int.TryParse(raw, out var number)) return number;
+        return raw.Trim().ToLowerInvariant() switch
+        {
+            "false positive" => 0,
+            "informational" or "info" => 0,
+            "low" => 1,
+            "medium" => 2,
+            "high" => 3,
+            "confirmed" => 4,
+            _ => 0
+        };
+    }
     private static int? ParseInt(string s) => int.TryParse(s, out var n) && n > 0 ? n : null;
 }

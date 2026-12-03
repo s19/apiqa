@@ -5,6 +5,8 @@ export const LOCALE_TAGS = { RU: 'ru-RU', KZ: 'kk-KZ', EN: 'en-US' };
 export const strings = {
   RU: {
     lang: 'Язык',
+    success: 'Успешно',
+    error: 'Ошибка',
     brand: {
       title: 'ИТЦ',
       line1: 'Инженерно-технический центр',
@@ -289,6 +291,7 @@ export const strings = {
       openApi: 'URL OpenAPI / swagger.json',
       source: 'Каталог исходников или GitLab',
       sourceSaved: 'Путь к исходникам сохранён',
+      saveSource: 'Сохранить путь',
       baseUrl: 'Базовый URL API',
       targetUser: 'Тестовый логин цели',
       targetPass: 'Пароль цели',
@@ -299,6 +302,8 @@ export const strings = {
       scanLocked: 'Проект сканируется, редактирование недоступно',
       found: 'Найдено API: {n}',
       environment: 'Окружение',
+      envInternal: 'Внутренняя сеть',
+      envExternal: 'Внешняя сеть',
       team: 'Команда',
       thresholdHint: 'Порог (пусто = 85)',
       targetAuth: 'Учётные данные цели',
@@ -342,6 +347,8 @@ export const strings = {
   },
   KZ: {
     lang: 'Тіл',
+    success: 'Сәтті',
+    error: 'Қате',
     brand: {
       title: 'ИТЦ',
       line1: 'Инженерлік-техникалық орталық',
@@ -533,6 +540,7 @@ export const strings = {
       openApi: 'OpenAPI / swagger.json URL',
       source: 'Бастапқы код каталогы немесе GitLab',
       sourceSaved: 'Бастапқы код жолы сақталды',
+      saveSource: 'Жолды сақтау',
       baseUrl: 'API базалық URL',
       targetUser: 'Мақсатты логин',
       targetPass: 'Мақсатты құпиясөз',
@@ -543,6 +551,8 @@ export const strings = {
       scanLocked: 'Жоба сканерленуде, өңдеу қолжетімсіз',
       found: 'Табылған API: {n}',
       environment: 'Орта',
+      envInternal: 'Ішкі желі',
+      envExternal: 'Сыртқы желі',
       team: 'Команда',
       thresholdHint: 'Шек (бос = 85)',
       targetAuth: 'Мақсатты есептік жазба',
@@ -586,6 +596,8 @@ export const strings = {
   },
   EN: {
     lang: 'Language',
+    success: 'Success',
+    error: 'Error',
     brand: {
       title: 'ITC',
       line1: 'Engineering and Technical Center',
@@ -870,6 +882,7 @@ export const strings = {
       openApi: 'OpenAPI / swagger.json URL',
       source: 'Source directory or GitLab',
       sourceSaved: 'Source path saved',
+      saveSource: 'Save path',
       baseUrl: 'API base URL',
       targetUser: 'Target test login',
       targetPass: 'Target password',
@@ -880,6 +893,8 @@ export const strings = {
       scanLocked: 'The project is being scanned and cannot be edited',
       found: 'APIs found: {n}',
       environment: 'Environment',
+      envInternal: 'Internal network',
+      envExternal: 'External network',
       team: 'Team',
       thresholdHint: 'Threshold (empty = 85)',
       targetAuth: 'Target credentials',

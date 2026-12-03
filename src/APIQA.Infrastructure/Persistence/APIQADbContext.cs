@@ -1,4 +1,4 @@
-﻿using APIQA.Domain.Entities;
+using APIQA.Domain.Entities;
 using APIQA.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -118,6 +118,7 @@ public class APIQADbContext : DbContext
         {
             e.ToTable("quality_gate_configs");
             e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.ProjectId).HasColumnName("project_id");
             e.HasIndex(x => x.ProjectId).IsUnique();
             e.Property(x => x.PassThreshold).HasColumnName("pass_threshold").HasPrecision(5, 2);

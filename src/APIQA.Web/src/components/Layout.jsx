@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { NotificationContainer } from 'react-notifications';
+import 'react-notifications/lib/notifications.css';
 import { useDispatch } from 'react-redux';
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { logout } from '../store/authSlice';
@@ -47,7 +49,10 @@ export default function Layout() {
           {collapsed ? <ChevronRightIcon /> : <ChevronLeftIcon />}
         </button>
         <div className="brand-lockup">
-          <img src={`${A}/47c8a.png`} alt="ETC emblem" />
+          <span className="logo-mark">
+            <img src={`${A}/47c8a.png`} alt="ETC emblem" />
+            <span>API</span>
+          </span>
           {!collapsed && (
             <div>
               <strong>ETC</strong>
@@ -113,6 +118,7 @@ export default function Layout() {
       <section className="workspace">
         <Outlet />
       </section>
+      <NotificationContainer />
     </main>
   );
 }

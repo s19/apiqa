@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { store } from './store';
 import { LocaleProvider } from './i18n/LocaleContext';
+import 'sweetalert2/dist/sweetalert2.min.css';
 import './index.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(

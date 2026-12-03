@@ -154,8 +154,23 @@ public static class QualityThresholdStore
             project.QualityThresholdId = row.Id;
             QualityThresholdsController.Copy(project, row);
         }
+        await EnsureGateInsertAsync(db, project, ct);
         project.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
+    }
+
+    private static async Task EnsureGateInsertAsync(APIQADbContext db, Project project, CancellationToken ct)
+    {
+        if (project.GateConfig is null) return;
+        var entry = db.Entry(project.GateConfig);
+        if (entry.State == EntityState.Added) return;
+        if (entry.State == EntityState.Detached)
+        {
+            db.QualityGateConfigs.Add(project.GateConfig);
+            return;
+        }
+        if (entry.State == EntityState.Modified && await entry.GetDatabaseValuesAsync(ct) is null)
+            entry.State = EntityState.Added;
     }
 }
 

@@ -31,7 +31,6 @@ export default function ProjectsPage() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [environment, setEnvironment] = useState('');
-  const [team, setTeam] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [openApiUrl, setOpenApiUrl] = useState('');
   const [sourceLocation, setSourceLocation] = useState('');
@@ -41,7 +40,6 @@ export default function ProjectsPage() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [author, setAuthor] = useState('');
-  const [teamFilter, setTeamFilter] = useState('');
   const [environmentFilter, setEnvironmentFilter] = useState('');
 
   const reload = async () => {
@@ -67,7 +65,6 @@ export default function ProjectsPage() {
 
   const filtered = useMemo(() => items.filter((project) => {
     if (author && (project.author || '') !== author) return false;
-    if (teamFilter && (project.team || '') !== teamFilter) return false;
     if (environmentFilter && (project.environment || '') !== environmentFilter) return false;
     if (dateFrom || dateTo) {
       if (!project.lastRunAt) return false;
@@ -76,7 +73,7 @@ export default function ProjectsPage() {
       if (dateTo && at > dayEnd(dateTo)) return false;
     }
     return true;
-  }), [items, author, teamFilter, environmentFilter, dateFrom, dateTo]);
+  }), [items, author, environmentFilter, dateFrom, dateTo]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -86,13 +83,12 @@ export default function ProjectsPage() {
         name,
         description,
         environment: environment || null,
-        team: team || null,
         baseUrl: baseUrl || null,
         openApiUrl: openApiUrl || null,
         sourceLocation: sourceLocation || null,
         qualityThresholdId: passThreshold || null
       });
-      setName(''); setDescription(''); setEnvironment(''); setTeam(''); setBaseUrl(''); setOpenApiUrl(''); setSourceLocation(''); setPassThreshold('');
+      setName(''); setDescription(''); setEnvironment(''); setBaseUrl(''); setOpenApiUrl(''); setSourceLocation(''); setPassThreshold('');
       await reload();
       if (data?.id) selectProject(data.id);
     } catch (err) {
@@ -107,8 +103,11 @@ export default function ProjectsPage() {
         <form onSubmit={handleCreate} className="card p-4 grid md:grid-cols-3 gap-3">
           <input required placeholder={t('projects.name')} className="input" value={name} onChange={(e) => setName(e.target.value)} />
           <input placeholder={t('projects.description')} className="input" value={description} onChange={(e) => setDescription(e.target.value)} />
-          <input placeholder={t('projects.environment')} className="input" value={environment} onChange={(e) => setEnvironment(e.target.value)} />
-          <input placeholder={t('projects.team')} className="input" value={team} onChange={(e) => setTeam(e.target.value)} />
+          <select className="input" value={environment} onChange={(e) => setEnvironment(e.target.value)}>
+            <option value="">{t('projects.environment')}</option>
+            <option value="internal">{t('projects.envInternal')}</option>
+            <option value="external">{t('projects.envExternal')}</option>
+          </select>
           <input placeholder={t('projects.baseUrl')} className="input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
           <input placeholder={t('projects.openApi')} className="input" value={openApiUrl} onChange={(e) => setOpenApiUrl(e.target.value)} />
           <input placeholder={t('projects.source')} className="input md:col-span-3" value={sourceLocation} onChange={(e) => setSourceLocation(e.target.value)} />
@@ -129,7 +128,7 @@ export default function ProjectsPage() {
         <div className="px-4 py-3 border-b border-slate-100">
           <h2 className="catalog-section-title">{t('projects.list')}</h2>
         </div>
-        <div className="px-4 py-3 border-b border-slate-100 grid md:grid-cols-5 gap-3">
+        <div className="px-4 py-3 border-b border-slate-100 grid md:grid-cols-4 gap-3">
           <label className="text-xs text-navy-900 font-medium">
             {t('projects.filterFrom')}
             <input className="input mt-1" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
@@ -146,17 +145,11 @@ export default function ProjectsPage() {
             </select>
           </label>
           <label className="text-xs text-navy-900 font-medium">
-            {t('projects.team')}
-            <select className="input mt-1" value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)}>
-              <option value="">{t('projects.filterAll')}</option>
-              {unique(items, 'team').map((value) => <option key={value} value={value}>{value}</option>)}
-            </select>
-          </label>
-          <label className="text-xs text-navy-900 font-medium">
             {t('projects.environment')}
             <select className="input mt-1" value={environmentFilter} onChange={(e) => setEnvironmentFilter(e.target.value)}>
               <option value="">{t('projects.filterAll')}</option>
-              {unique(items, 'environment').map((value) => <option key={value} value={value}>{value}</option>)}
+              <option value="internal">{t('projects.envInternal')}</option>
+              <option value="external">{t('projects.envExternal')}</option>
             </select>
           </label>
         </div>

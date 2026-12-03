@@ -1,4 +1,4 @@
-﻿using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using APIQA.Application.Interfaces;
 using APIQA.Domain.Exceptions;
@@ -35,7 +35,7 @@ public class GrafanaK6Service : ILoadTester
         int latencySamples, int iterations, int vus,
         CancellationToken ct = default)
     {
-        using var resp = await _http.PostAsJsonAsync($"{_base}/run", new
+        var payload = JsonSerializer.Serialize(new
         {
             url,
             method,
@@ -43,7 +43,9 @@ public class GrafanaK6Service : ILoadTester
             latencySamples,
             iterations,
             vus
-        }, ct);
+        });
+        using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+        using var resp = await _http.PostAsync($"{_base}/run", content, ct);
         var text = await resp.Content.ReadAsStringAsync(ct);
         if (!resp.IsSuccessStatusCode)
             throw new DomainException($"k6 недоступен: {(int)resp.StatusCode} {Trim(text)}");

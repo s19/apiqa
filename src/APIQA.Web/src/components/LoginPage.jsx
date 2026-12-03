@@ -32,7 +32,10 @@ export default function LoginPage() {
           <span />
           <span />
         </div>
-        <img className="security-logo" src={`${A}/47c8a.png`} alt="ETC emblem" />
+        <span className="logo-mark security-logo">
+          <img src={`${A}/47c8a.png`} alt="ETC emblem" />
+          <span>API</span>
+        </span>
         <div className="security-brand">
           <h2>{t('brand.title')}</h2>
           <p>{t('brand.full')}</p>

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import Swal from 'sweetalert2';
+import { NotificationManager } from 'react-notifications';
 import { useSelector } from 'react-redux';
 import { endpointsApi, projectsApi } from '../../services/apiClient';
 import { useLocale } from '../../i18n/LocaleContext';
@@ -31,6 +31,12 @@ export default function ProjectDetail() {
     setProject(p); setEndpoints(eps); setSourceLocation(p.sourceLocation || '');
     setScan((s) => ({ ...s, openApiUrl: p.openApiUrl || s.openApiUrl, baseUrl: p.baseUrl || s.baseUrl }));
     setAuthMeta(authRes.data);
+    setAuth((prev) => ({
+      username: authRes.data?.username || '',
+      loginPath: authRes.data?.loginPath || '',
+      password: prev.password,
+      staticToken: prev.staticToken,
+    }));
     const latest = Array.isArray(runsRes.data) ? runsRes.data[0] : null;
     if (latest) setRun(latest);
   };
@@ -38,6 +44,7 @@ export default function ProjectDetail() {
   useEffect(() => { reload().catch((e) => setError(e.message)); }, [id]);
 
   const scanning = run?.status === 'queued' || run?.status === 'running';
+  const alertedRun = useRef(null);
   useEffect(() => {
     if (!scanning || !run?.runId) return undefined;
     let stop = false;
@@ -46,7 +53,17 @@ export default function ProjectDetail() {
         const { data } = await projectsApi.getRun(run.runId);
         if (stop) return;
         setRun(data);
-        if (data.status === 'completed' || data.status === 'failed') await reload();
+        if (data.status !== 'completed' && data.status !== 'failed') return;
+        if (alertedRun.current !== data.runId) {
+          alertedRun.current = data.runId;
+          const ok = data.status === 'completed';
+          const text = ok
+            ? t('projects.runFinishedText', { verdict: data.verdict || data.status, score: data.score ?? '—' })
+            : (data.error || data.status);
+          if (ok) NotificationManager.success(text, t('success'));
+          else NotificationManager.error(text, t('error'));
+        }
+        await reload();
       } catch {
         /* прогон ещё может быть недоступен */
       }
@@ -102,7 +119,7 @@ export default function ProjectDetail() {
         >
           <fieldset disabled={scanning} className="contents">
             <input className="input md:col-span-2" placeholder={t('projects.source')} value={sourceLocation} onChange={(e) => setSourceLocation(e.target.value)} />
-            <button className="btn-primary" disabled={scanning}>{t('projects.saveAuth')}</button>
+            <button className="btn-primary" disabled={scanning}>{t('projects.saveSource')}</button>
           </fieldset>
         </form>
       )}
@@ -137,26 +154,11 @@ export default function ProjectDetail() {
                 const { data } = await projectsApi.startRun(id, { failOnWarn: true });
                 setRun(data);
                 setNotice(t('projects.runQueued'));
-                const started = Date.now();
-                while (Date.now() - started < 22 * 60 * 1000) {
-                  await new Promise((r) => setTimeout(r, 1500));
-                  const { data: next } = await projectsApi.getRun(data.runId);
-                  setRun(next);
-                  if (next.status === 'completed' || next.status === 'failed') {
-                    await Swal.fire({
-                      icon: next.status === 'completed' ? 'success' : 'error',
-                      title: t('projects.runFinished'),
-                      text: next.status === 'completed'
-                        ? t('projects.runFinishedText', { verdict: next.verdict || next.status, score: next.score ?? '—' })
-                        : (next.error || next.status),
-                      confirmButtonText: 'OK'
-                    });
-                    break;
-                  }
-                }
-                await reload();
+                NotificationManager.success(t('projects.runQueued'), t('success'));
               } catch (err) {
-                setError(err.response?.data?.error || err.message);
+                const message = err.response?.data?.error || err.message;
+                setError(message);
+                NotificationManager.error(message, t('error'));
               } finally { setBusy(''); }
             }}
           >
@@ -168,12 +170,18 @@ export default function ProjectDetail() {
       {canWrite && (
         <form
           className="card p-4"
+          autoComplete="off"
           onSubmit={async (e) => {
             e.preventDefault();
             if (scanning) return;
             setError(null); setNotice(null);
             try {
-              const { data } = await projectsApi.putAuth(id, auth);
+              const { data } = await projectsApi.putAuth(id, {
+                username: auth.username,
+                loginPath: auth.loginPath,
+                ...(auth.password ? { password: auth.password } : {}),
+                ...(auth.staticToken ? { staticToken: auth.staticToken } : {}),
+              });
               setAuthMeta(data);
               setAuth({ username: data.username || '', password: '', staticToken: '', loginPath: data.loginPath || '' });
               setNotice(t('projects.authSaved'));
@@ -184,10 +192,10 @@ export default function ProjectDetail() {
         >
           <fieldset disabled={scanning} className="grid md:grid-cols-2 gap-3 border-0 p-0 m-0 min-w-0">
           <h2 className="md:col-span-2 font-semibold text-navy-900">{t('projects.targetAuth')}</h2>
-          <input className="input" placeholder={t('projects.targetUser')} value={auth.username} onChange={(e) => setAuth({ ...auth, username: e.target.value })} />
-          <input className="input" type="password" placeholder={authMeta?.hasPassword ? t('projects.secretKept') : t('projects.targetPass')} value={auth.password} onChange={(e) => setAuth({ ...auth, password: e.target.value })} />
-          <input className="input" placeholder={t('projects.loginPath')} value={auth.loginPath} onChange={(e) => setAuth({ ...auth, loginPath: e.target.value })} />
-          <input className="input" type="password" placeholder={authMeta?.hasToken ? t('projects.secretKept') : t('projects.staticToken')} value={auth.staticToken} onChange={(e) => setAuth({ ...auth, staticToken: e.target.value })} />
+          <input className="input" autoComplete="off" placeholder={t('projects.targetUser')} value={auth.username} onChange={(e) => setAuth({ ...auth, username: e.target.value })} />
+          <input className="input" autoComplete="new-password" type="password" placeholder={authMeta?.hasPassword ? t('projects.secretKept') : t('projects.targetPass')} value={auth.password} onChange={(e) => setAuth({ ...auth, password: e.target.value })} />
+          <input className="input" autoComplete="off" placeholder={t('projects.loginPath')} value={auth.loginPath} onChange={(e) => setAuth({ ...auth, loginPath: e.target.value })} />
+          <input className="input" autoComplete="new-password" type="password" placeholder={authMeta?.hasToken ? t('projects.secretKept') : t('projects.staticToken')} value={auth.staticToken} onChange={(e) => setAuth({ ...auth, staticToken: e.target.value })} />
           <button className="btn-primary" disabled={scanning}>{t('projects.saveAuth')}</button>
           </fieldset>
         </form>

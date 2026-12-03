@@ -19,10 +19,27 @@ public class OpenApiDiscoveryService : IOpenApiDiscovery
     {
         var client = _http.CreateClient("probe");
         ApplyAuth(client, username, password, bearerToken);
-        using var resp = await client.GetAsync(openApiUrl, ct);
-        if (!resp.IsSuccessStatusCode)
-            throw new DomainException($"OpenAPI недоступен: {(int)resp.StatusCode} {openApiUrl}");
-        var text = await resp.Content.ReadAsStringAsync(ct);
+        HttpResponseMessage resp;
+        try
+        {
+            resp = await client.GetAsync(openApiUrl, ct);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new DomainException($"OpenAPI недоступен: {openApiUrl} ({ex.Message})");
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new DomainException($"OpenAPI не отвечает: {openApiUrl}");
+        }
+
+        string text;
+        using (resp)
+        {
+            if (!resp.IsSuccessStatusCode)
+                throw new DomainException($"OpenAPI недоступен: {(int)resp.StatusCode} {openApiUrl}");
+            text = await resp.Content.ReadAsStringAsync(ct);
+        }
         if (string.IsNullOrWhiteSpace(text))
             throw new DomainException("OpenAPI-ответ пуст");
         if (text.TrimStart().StartsWith("---") || Regex.IsMatch(text, @"^\s*\w+:", RegexOptions.Multiline) && !text.TrimStart().StartsWith('{'))

@@ -130,8 +130,8 @@ public class AssessmentRunService
         var existing = await _auth.GetByProjectAsync(projectId, ct);
         var a = existing ?? new TargetAuth { ProjectId = projectId };
         a.Username = req.Username ?? a.Username;
-        if (req.Password is not null) a.PasswordProtected = _secrets.Protect(req.Password);
-        if (req.StaticToken is not null) a.StaticTokenProtected = _secrets.Protect(req.StaticToken);
+        if (!string.IsNullOrWhiteSpace(req.Password)) a.PasswordProtected = _secrets.Protect(req.Password);
+        if (!string.IsNullOrWhiteSpace(req.StaticToken)) a.StaticTokenProtected = _secrets.Protect(req.StaticToken);
         a.LoginPath = req.LoginPath ?? a.LoginPath;
         a.UsernameField = req.UsernameField ?? a.UsernameField;
         a.PasswordField = req.PasswordField ?? a.PasswordField;
