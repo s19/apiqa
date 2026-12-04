@@ -49,6 +49,8 @@ export const projectsApi = {
   putAuth: (id, body) => api.put(`/api/projects/${id}/target-auth`, body),
   startRun: (id, body) => api.post(`/api/projects/${id}/runs`, body),
   listRuns: (id) => api.get(`/api/projects/${id}/runs`),
+  listLogs: (id) => api.get(`/api/projects/${id}/response-logs`),
+  deleteLog: (id, logId) => api.delete(`/api/projects/${id}/response-logs/${logId}`),
   getRun: (runId) => api.get(`/api/runs/${runId}`)
 };
 

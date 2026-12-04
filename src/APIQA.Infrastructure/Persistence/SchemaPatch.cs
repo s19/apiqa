@@ -94,6 +94,25 @@ public static class SchemaPatch
             ALTER TABLE projects ADD COLUMN IF NOT EXISTS source_location varchar(1024);
             UPDATE projects SET source_location = '' WHERE source_location IS NULL;
             ALTER TABLE projects ALTER COLUMN source_location SET DEFAULT '';
+
+            ALTER TABLE assessment_runs ADD COLUMN IF NOT EXISTS response_log text;
+            CREATE TABLE IF NOT EXISTS response_logs (
+                id uuid PRIMARY KEY,
+                project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                run_id uuid REFERENCES assessment_runs(id) ON DELETE CASCADE,
+                message text NOT NULL,
+                body text,
+                created_at timestamp NOT NULL DEFAULT NOW()
+            );
+            CREATE INDEX IF NOT EXISTS idx_response_logs_project_id ON response_logs(project_id, created_at DESC);
+
+            CREATE TABLE IF NOT EXISTS user_profiles (
+                username varchar(255) PRIMARY KEY,
+                full_name_ru varchar(255) NOT NULL,
+                full_name_kz varchar(255) NOT NULL,
+                short_name_ru varchar(255) NOT NULL,
+                short_name_kz varchar(255) NOT NULL
+            );
             """, ct);
     }
 }

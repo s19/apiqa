@@ -8,11 +8,16 @@ import { useLocale } from '../i18n/LocaleContext';
 export default function UserMenu() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { t } = useLocale();
-  const { displayName, username, role } = useSelector((s) => s.auth);
+  const { t, lang } = useLocale();
+  const { displayName, username, role, shortNameRu, shortNameKz } = useSelector((s) => s.auth);
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
-  const name = displayName || username || t('profile.user');
+  const shortName = lang === 'KZ' ? (shortNameKz || shortNameRu) : shortNameRu;
+  const legacyShort = {
+    'Мужикпаев Шарип Александрович': 'Мужикпаев Ш.А.',
+    'Асанхан Алимхан Айвазханулы': 'Асанхан А.А.'
+  };
+  const name = shortName || legacyShort[displayName] || username || t('profile.user');
   const roleLabel = t(`profile.roles.${role}`);
 
   useEffect(() => {

@@ -138,10 +138,9 @@ public class OwaspZapService : ISecurityScanner
     {
         var json = await _http.GetStringAsync($"{_zapBase}{relPath}", ct);
         using var doc = JsonDocument.Parse(json);
-        return doc.RootElement.TryGetProperty(property, out var v) ? v.GetString() ?? "0" : "0";
         return Str(doc.RootElement, property, "0");
+    }
 
-    private static string Str(JsonElement el, string prop, string def = "") =>
     private static string Str(JsonElement el, string prop, string def = "")
     {
         if (!el.TryGetProperty(prop, out var v)) return def;

@@ -31,6 +31,7 @@ public class AssessmentRun
     public string? StartedBy { get; set; }
     public bool FailOnWarn { get; set; } = true;
     public string? Error { get; set; }
+    public string? ResponseLog { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? FinishedAt { get; set; }
     public Project? Project { get; set; }

@@ -45,10 +45,10 @@ docker compose -f docker-compose.yml -f docker-compose.zap.yml up -d --build
 
 Вход в UI (JWT):
 
-| Логин | ФИО | Роль | Пароль |
+| Логин | Короткое имя | Роль | Пароль |
 |---|---|---|---|
-| `muzhikpayev.sh@udp-rk.kz` | Мужикпаев Шарип Александрович | admin | `Admin123!` |
-| `asankhan.aa@udp-rk.kz` | Асанхан Алимхан Айвазханулы | admin | `Admin123!` |
+| `muzhikpayev.sh@udp-rk.kz` | Мужикпаев Ш.А. | admin | `Admin123!` |
+| `asankhan.aa@udp-rk.kz` | Асанхан А.А. | admin | `Admin123!` |
 | `user1` | user1 | viewer | `User123!` |
 | `operator1` | operator1 | operator | `Operator123!` |
 

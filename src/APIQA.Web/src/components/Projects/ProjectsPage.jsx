@@ -17,12 +17,10 @@ const dayEnd = (value) => {
   return new Date(start.getFullYear(), start.getMonth(), start.getDate(), 23, 59, 59, 999);
 };
 
-const unique = (items, key) => [...new Set(items.map((item) => item[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-
 const isScanning = (project) => project.runStatus === 'queued' || project.runStatus === 'running';
 
 export default function ProjectsPage() {
-  const { t, locale } = useLocale();
+  const { t, locale, lang } = useLocale();
   const role = useSelector((s) => s.auth.role);
   const canWrite = ['admin', 'ci', 'operator'].includes(role);
   const { selectProject } = useQualityContext();
@@ -63,8 +61,10 @@ export default function ProjectsPage() {
     return () => clearInterval(timer);
   }, [anyScanning]);
 
+  const authorName = (project) => (lang === 'KZ' ? project.authorShortKz : project.authorShortRu) || project.author || '';
+
   const filtered = useMemo(() => items.filter((project) => {
-    if (author && (project.author || '') !== author) return false;
+    if (author && authorName(project) !== author) return false;
     if (environmentFilter && (project.environment || '') !== environmentFilter) return false;
     if (dateFrom || dateTo) {
       if (!project.lastRunAt) return false;
@@ -73,7 +73,7 @@ export default function ProjectsPage() {
       if (dateTo && at > dayEnd(dateTo)) return false;
     }
     return true;
-  }), [items, author, environmentFilter, dateFrom, dateTo]);
+  }), [items, author, environmentFilter, dateFrom, dateTo, lang]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -141,7 +141,7 @@ export default function ProjectsPage() {
             {t('projects.filterAuthor')}
             <select className="input mt-1" value={author} onChange={(e) => setAuthor(e.target.value)}>
               <option value="">{t('projects.filterAll')}</option>
-              {unique(items, 'author').map((value) => <option key={value} value={value}>{value}</option>)}
+              {[...new Set(items.map(authorName).filter(Boolean))].sort((a, b) => a.localeCompare(b)).map((value) => <option key={value} value={value}>{value}</option>)}
             </select>
           </label>
           <label className="text-xs text-navy-900 font-medium">
@@ -185,7 +185,7 @@ export default function ProjectsPage() {
                     </span>
                     <p className="text-xs text-slate-400 mt-0.5">{t('projects.apiCount', { n: project.apiCount ?? 0 })}</p>
                   </td>
-                  <td className="px-4 py-3 text-center text-slate-500">{project.author || t('projects.none')}</td>
+                  <td className="px-4 py-3 text-center text-slate-500">{authorName(project) || t('projects.none')}</td>
                   <td className="px-4 py-3 text-center text-slate-500">
                     {project.lastRunAt ? new Date(project.lastRunAt).toLocaleString(locale) : t('projects.none')}
                   </td>

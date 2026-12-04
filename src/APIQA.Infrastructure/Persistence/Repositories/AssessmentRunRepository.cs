@@ -22,6 +22,12 @@ public class AssessmentRunRepository : IAssessmentRunRepository
             .Take(50)
             .ToListAsync(ct);
 
+    public Task<int> CountByProjectAsync(Guid projectId, CancellationToken ct = default) =>
+        _db.AssessmentRuns.CountAsync(x => x.ProjectId == projectId, ct);
+
+    public Task<int> CountUpToAsync(Guid projectId, DateTime createdAt, CancellationToken ct = default) =>
+        _db.AssessmentRuns.CountAsync(x => x.ProjectId == projectId && x.CreatedAt <= createdAt, ct);
+
     public Task<AssessmentRun?> GetLatestAsync(Guid projectId, CancellationToken ct = default) =>
         _db.AssessmentRuns.AsNoTracking()
             .Where(x => x.ProjectId == projectId)

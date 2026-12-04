@@ -2,5 +2,7 @@
 
 public class DomainException : Exception
 {
-    public DomainException(string message) : base(message) { }
+    public string? Log { get; }
+
+    public DomainException(string message, string? log = null) : base(message) => Log = log;
 }

@@ -26,18 +26,25 @@ public class OpenApiDiscoveryService : IOpenApiDiscovery
         }
         catch (HttpRequestException ex)
         {
-            throw new DomainException($"OpenAPI недоступен: {openApiUrl} ({ex.Message})");
+            throw new DomainException(
+                $"OpenAPI недоступен: {openApiUrl}",
+                TargetResponseLog.Format("GET", openApiUrl, ex.Message, null));
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new DomainException($"OpenAPI не отвечает: {openApiUrl}");
+            throw new DomainException(
+                $"OpenAPI не отвечает: {openApiUrl}",
+                TargetResponseLog.Format("GET", openApiUrl, "таймаут 20 с", null));
         }
 
         string text;
         using (resp)
         {
             if (!resp.IsSuccessStatusCode)
-                throw new DomainException($"OpenAPI недоступен: {(int)resp.StatusCode} {openApiUrl}");
+            {
+                var log = await TargetResponseLog.ReadAsync(resp, "GET", openApiUrl, ct);
+                throw new DomainException($"OpenAPI недоступен: {(int)resp.StatusCode} {openApiUrl}", log);
+            }
             text = await resp.Content.ReadAsStringAsync(ct);
         }
         if (string.IsNullOrWhiteSpace(text))

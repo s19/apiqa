@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { DocumentArrowDownIcon } from '@heroicons/react/24/outline';
 import { projectsApi } from '../../services/apiClient';
 import { fmt, gateTone } from '../../lib/quality';
 import { num } from '../../lib/criterion';
+import { downloadQualityReport } from '../../lib/qualityReport';
 import { useLocale } from '../../i18n/LocaleContext';
 import PageHeader from '../shell/PageHeader';
 import OverallQualityCard from '../criteria/OverallQualityCard';
@@ -25,6 +27,8 @@ export default function Dashboard() {
   const [tested, setTested] = useState([]);
   const [loading, setLoading] = useState(!demo);
   const [error, setError] = useState(null);
+  const [reportError, setReportError] = useState(null);
+  const [reportBusy, setReportBusy] = useState(false);
 
   useEffect(() => {
     if (demo) {
@@ -89,6 +93,19 @@ export default function Dashboard() {
   const tone = gateTone(quality.summary?.verdict || quality.latest?.status);
   const scoreClass = tone.tone === 'pass' ? 'success' : tone.tone === 'warn' ? 'warning' : tone.tone === 'fail' ? 'failed' : 'na';
 
+  const handleReport = async () => {
+    if (!quality.latest) return;
+    setReportBusy(true);
+    setReportError(null);
+    try {
+      await downloadQualityReport(quality, t, locale);
+    } catch (e) {
+      setReportError(e.message || t('error'));
+    } finally {
+      setReportBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <PageHeader title={t('overview.title')} subtitle={t('overview.subtitle')} />
@@ -101,9 +118,22 @@ export default function Dashboard() {
           <p>{t('overview.threshold')}</p>
           <b>{fmt(threshold, 0)}</b>
         </div>
-        <span className={`gate-pill ${tone.tone || 'na'}`}>
-          {tone.label}
-        </span>
+        <div className="hero-verdict">
+          <span className={`gate-pill ${tone.tone || 'na'}`}>
+            {tone.label}
+          </span>
+          <button
+            type="button"
+            className={reportBusy ? 'report-icon is-busy' : 'report-icon'}
+            disabled={!quality.latest || reportBusy}
+            aria-label={reportBusy ? t('report.busy') : t('report.button')}
+            title={quality.latest ? t('report.button') : t('report.empty')}
+            onClick={handleReport}
+          >
+            <DocumentArrowDownIcon />
+          </button>
+          {reportError && <p className="login-error">{reportError}</p>}
+        </div>
       </section>
       <OverallQualityCard ctx={quality} afterContribution={<CriteriaTabs ctx={quality} />} />
       {error && <p className="login-error">{error}</p>}

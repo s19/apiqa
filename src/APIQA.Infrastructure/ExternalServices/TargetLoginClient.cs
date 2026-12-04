@@ -29,17 +29,26 @@ public class TargetLoginClient : ITargetLoginClient
         }
         catch (HttpRequestException ex)
         {
-            throw new PipelineException($"целевой API недоступен: {loginUrl} ({ex.Message})", 422, "ERROR");
+            throw new PipelineException(
+                $"целевой API недоступен: {loginUrl}",
+                422, "ERROR",
+                TargetResponseLog.Format("POST", loginUrl, ex.Message, null));
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new PipelineException($"целевой API не отвечает: {loginUrl}", 422, "ERROR");
+            throw new PipelineException(
+                $"целевой API не отвечает: {loginUrl}",
+                422, "ERROR",
+                TargetResponseLog.Format("POST", loginUrl, "таймаут 20 с", null));
         }
 
         using (resp)
         {
             if (!resp.IsSuccessStatusCode)
-                throw new PipelineException($"логин целевого API вернул {(int)resp.StatusCode}", 422, "ERROR");
+            {
+                var log = await TargetResponseLog.ReadAsync(resp, "POST", loginUrl, ct);
+                throw new PipelineException($"логин целевого API вернул {(int)resp.StatusCode}", 422, "ERROR", log);
+            }
             await using var stream = await resp.Content.ReadAsStreamAsync(ct);
             using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
             return FindToken(doc.RootElement, tokenField);

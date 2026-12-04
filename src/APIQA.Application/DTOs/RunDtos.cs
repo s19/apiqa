@@ -79,7 +79,19 @@ public record AssessmentRunDto(
     string Trigger,
     string? Error,
     DateTime CreatedAt,
-    DateTime? FinishedAt);
+    DateTime? FinishedAt,
+    string? Log,
+    string? StartedBy,
+    string? TesterShortRu,
+    string? TesterShortKz,
+    int TestNumber);
+
+public record ResponseLogDto(
+    Guid Id,
+    Guid? RunId,
+    string Message,
+    string? Body,
+    DateTime CreatedAt);
 
 public record OverviewProjectDto(
     Guid Id,
@@ -94,6 +106,8 @@ public record OverviewProjectDto(
     DateTime? LastRunAt,
     string? Trigger,
     string? Author,
-    string? RunStatus);
+    string? RunStatus,
+    string? AuthorShortRu,
+    string? AuthorShortKz);
 
 public record OverviewDto(double DefaultThreshold, IReadOnlyList<OverviewProjectDto> Projects);

@@ -11,6 +11,10 @@ public class UserEntry
 {
     public string Username { get; set; } = "";
     public string DisplayName { get; set; } = "";
+    public string FullNameRu { get; set; } = "";
+    public string FullNameKz { get; set; } = "";
+    public string ShortNameRu { get; set; } = "";
+    public string ShortNameKz { get; set; } = "";
     public string Password { get; set; } = "";
     public string Role { get; set; } = "viewer";
 }

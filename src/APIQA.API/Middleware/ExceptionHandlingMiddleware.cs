@@ -23,7 +23,7 @@ public class ExceptionHandlingMiddleware
         catch (PipelineException ex)
         {
             ctx.Response.StatusCode = ex.StatusCode is >= 400 and < 600 ? ex.StatusCode : 400;
-            await ctx.Response.WriteAsJsonAsync(new { error = ex.Message, buildResult = ex.BuildResult });
+            await ctx.Response.WriteAsJsonAsync(new { error = ex.Message, log = ex.Log, buildResult = ex.BuildResult });
         }
         catch (ValidationException ex)
         {
@@ -38,7 +38,7 @@ public class ExceptionHandlingMiddleware
                     ? HttpStatusCode.BadGateway
                     : HttpStatusCode.BadRequest;
             ctx.Response.StatusCode = (int)status;
-            await ctx.Response.WriteAsJsonAsync(new { error = ex.Message });
+            await ctx.Response.WriteAsJsonAsync(new { error = ex.Message, log = ex.Log });
         }
         catch (Exception ex)
         {

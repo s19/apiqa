@@ -118,4 +118,16 @@ public class ProjectsController : ControllerBase
     [HttpGet("/api/projects/{id:guid}/runs")]
     public async Task<IActionResult> ListRuns(Guid id, CancellationToken ct) =>
         Ok(await _runs.ListAsync(id, ct));
+
+    [HttpGet("/api/projects/{id:guid}/response-logs")]
+    public async Task<IActionResult> ResponseLogs(Guid id, CancellationToken ct) =>
+        Ok(await _runs.ListLogsAsync(id, ct));
+
+    [Authorize(Policy = "Write")]
+    [HttpDelete("/api/projects/{id:guid}/response-logs/{logId:guid}")]
+    public async Task<IActionResult> DeleteResponseLog(Guid id, Guid logId, CancellationToken ct)
+    {
+        await _runs.DeleteLogAsync(id, logId, ct);
+        return NoContent();
+    }
 }

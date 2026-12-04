@@ -30,6 +30,8 @@ public static class DependencyInjection
         services.AddHttpClient("k6", c => c.Timeout = TimeSpan.FromSeconds(100));
         services.AddHttpClient("source-tools", c => c.Timeout = TimeSpan.FromMinutes(6));
         services.AddScoped<IAssessmentRunRepository, AssessmentRunRepository>();
+        services.AddScoped<IResponseLogRepository, ResponseLogRepository>();
+        services.AddScoped<IUserProfileRepository, UserProfileRepository>();
         services.AddScoped<ITargetAuthRepository, TargetAuthRepository>();
         services.AddScoped<ITargetLoginClient, TargetLoginClient>();
         services.AddScoped<ISecretProtector, DataProtectionSecretProtector>();

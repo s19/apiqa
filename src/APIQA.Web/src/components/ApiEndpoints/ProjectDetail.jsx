@@ -6,6 +6,57 @@ import { endpointsApi, projectsApi } from '../../services/apiClient';
 import { useLocale } from '../../i18n/LocaleContext';
 import PageHeader from '../shell/PageHeader';
 
+function failureOf(err) {
+  const data = err.response?.data;
+  const message = data?.error || err.message;
+  let log = data?.log || '';
+  if (!log && data && data.error == null) {
+    log = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+  }
+  if (err.response) {
+    const head = `HTTP ${err.response.status}${err.response.statusText ? ` ${err.response.statusText}` : ''}`;
+    log = log ? `${head}\n${log}` : head;
+  }
+  return { message, log };
+}
+
+function splitStoredError(text) {
+  if (!text) return { message: '', log: '' };
+  const breakAt = text.indexOf('\n');
+  if (breakAt < 0) return { message: text, log: '' };
+  return { message: text.slice(0, breakAt), log: text.slice(breakAt + 1) };
+}
+
+function ResponseLog({ message, log, onDelete }) {
+  const { t } = useLocale();
+  if (!message) return null;
+  if (!log) return <p className="text-sm text-red-600">{message}</p>;
+  return (
+    <details className="log-disclosure rounded border border-red-200 bg-red-50 text-sm">
+      <summary className="cursor-pointer px-3 py-2 text-red-700">
+        <span className="min-w-0 flex-1">{message}</span>
+        {onDelete && (
+          <button
+            type="button"
+            className="log-delete"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onDelete();
+            }}
+          >
+            {t('projects.deleteLog')}
+          </button>
+        )}
+      </summary>
+      <div className="border-t border-red-200 px-3 py-2">
+        <p className="mb-1 text-xs font-semibold text-navy-900">{t('projects.responseLog')}</p>
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-xs text-slate-800">{log}</pre>
+      </div>
+    </details>
+  );
+}
+
 export default function ProjectDetail() {
   const { t } = useLocale();
   const { id } = useParams();
@@ -20,13 +71,29 @@ export default function ProjectDetail() {
   const [run, setRun] = useState(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState(null);
+  const [errorLog, setErrorLog] = useState('');
+  const [logs, setLogs] = useState([]);
   const [notice, setNotice] = useState(null);
 
+  const showError = async (err) => {
+    const { message, log } = failureOf(err);
+    setError(message);
+    setErrorLog(log);
+    try {
+      const { data } = await projectsApi.listLogs(id);
+      setLogs(Array.isArray(data) ? data : []);
+    } catch {
+      /* плашка ошибки уже показана */
+    }
+  };
+  const clearError = () => { setError(null); setErrorLog(''); };
+
   const reload = async () => {
-    const [{ data: p }, { data: eps }, authRes, runsRes] = await Promise.all([
+    const [{ data: p }, { data: eps }, authRes, runsRes, logsRes] = await Promise.all([
       projectsApi.get(id), endpointsApi.list(id),
       projectsApi.getAuth(id).catch(() => ({ data: null })),
-      projectsApi.listRuns(id).catch(() => ({ data: [] }))
+      projectsApi.listRuns(id).catch(() => ({ data: [] })),
+      projectsApi.listLogs(id).catch(() => ({ data: [] }))
     ]);
     setProject(p); setEndpoints(eps); setSourceLocation(p.sourceLocation || '');
     setScan((s) => ({ ...s, openApiUrl: p.openApiUrl || s.openApiUrl, baseUrl: p.baseUrl || s.baseUrl }));
@@ -39,9 +106,16 @@ export default function ProjectDetail() {
     }));
     const latest = Array.isArray(runsRes.data) ? runsRes.data[0] : null;
     if (latest) setRun(latest);
+    setLogs(Array.isArray(logsRes.data) ? logsRes.data : []);
   };
 
-  useEffect(() => { reload().catch((e) => setError(e.message)); }, [id]);
+  useEffect(() => {
+    reload().catch((e) => {
+      const failed = failureOf(e);
+      setError(failed.message);
+      setErrorLog(failed.log);
+    });
+  }, [id]);
 
   const scanning = run?.status === 'queued' || run?.status === 'running';
   const alertedRun = useRef(null);
@@ -59,7 +133,7 @@ export default function ProjectDetail() {
           const ok = data.status === 'completed';
           const text = ok
             ? t('projects.runFinishedText', { verdict: data.verdict || data.status, score: data.score ?? '—' })
-            : (data.error || data.status);
+            : splitStoredError(data.error).message || data.status;
           if (ok) NotificationManager.success(text, t('success'));
           else NotificationManager.error(text, t('error'));
         }
@@ -71,6 +145,18 @@ export default function ProjectDetail() {
     return () => { stop = true; clearInterval(timer); };
   }, [scanning, run?.runId]);
 
+  const handleDeleteLog = async (logId) => {
+    if (scanning) return;
+    const removed = logs.find((item) => item.id === logId);
+    try {
+      await projectsApi.deleteLog(id, logId);
+      if (removed && removed.message === error) clearError();
+      await reload();
+    } catch (err) {
+      showError(err);
+    }
+  };
+
   const handleAdd = async (e) => {
     e.preventDefault();
     if (run?.status === 'queued' || run?.status === 'running') return;
@@ -79,18 +165,38 @@ export default function ProjectDetail() {
       setForm({ name: '', url: '', method: 'GET', description: '' });
       await reload();
     } catch (err) {
-      setError(err.response?.data?.error || err.message);
+      showError(err);
     }
   };
 
-  if (!project) return <p className="text-slate-500">{t('projects.loading')}</p>;
+  if (!project) {
+    return (
+      <div className="space-y-4">
+        <ResponseLog message={error} log={errorLog} />
+        {!error && <p className="text-slate-500">{t('projects.loading')}</p>}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
       <PageHeader title={project.name} subtitle={project.description}>
         <Link to="/projects" className="text-sm text-navy-700">{t('projects.back')}</Link>
       </PageHeader>
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {!logs.some((item) => item.message === error) && <ResponseLog message={error} log={errorLog} />}
+      {logs.some((item) => item.runId !== run?.runId) && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold text-navy-900">{t('projects.savedLogs')}</h2>
+          {logs.filter((item) => item.runId !== run?.runId).map((item) => (
+            <ResponseLog
+              key={item.id}
+              message={item.message}
+              log={item.body || ''}
+              onDelete={canWrite ? () => handleDeleteLog(item.id) : undefined}
+            />
+          ))}
+        </section>
+      )}
       {scanning && <p className="text-sm text-navy-800">{t('projects.scanLocked')}</p>}
 
       {canWrite && (
@@ -99,7 +205,7 @@ export default function ProjectDetail() {
           onSubmit={async (e) => {
             e.preventDefault();
             if (scanning) return;
-            setError(null); setNotice(null);
+            clearError(); setNotice(null);
             try {
               await projectsApi.update(id, {
                 name: project.name,
@@ -113,7 +219,7 @@ export default function ProjectDetail() {
               setNotice(t('projects.sourceSaved'));
               await reload();
             } catch (err) {
-              setError(err.response?.data?.error || err.message);
+              showError(err);
             }
           }}
         >
@@ -130,13 +236,13 @@ export default function ProjectDetail() {
           onSubmit={async (e) => {
             e.preventDefault();
             if (scanning) return;
-            setError(null); setNotice(null); setBusy('scan');
+            clearError(); setNotice(null); setBusy('scan');
             try {
               const { data } = await projectsApi.discover(id, scan);
               setNotice(t('projects.found', { n: data.length }));
               await reload();
             } catch (err) {
-              setError(err.response?.data?.error || err.message);
+              showError(err);
             } finally { setBusy(''); }
           }}
         >
@@ -149,15 +255,16 @@ export default function ProjectDetail() {
             className="btn-primary"
             disabled={busy || scanning}
             onClick={async () => {
-              setError(null); setNotice(null); setBusy('run');
+              clearError(); setNotice(null); setBusy('run');
               try {
                 const { data } = await projectsApi.startRun(id, { failOnWarn: true });
                 setRun(data);
                 setNotice(t('projects.runQueued'));
                 NotificationManager.success(t('projects.runQueued'), t('success'));
               } catch (err) {
-                const message = err.response?.data?.error || err.message;
+                const { message, log } = failureOf(err);
                 setError(message);
+                setErrorLog(log);
                 NotificationManager.error(message, t('error'));
               } finally { setBusy(''); }
             }}
@@ -174,7 +281,7 @@ export default function ProjectDetail() {
           onSubmit={async (e) => {
             e.preventDefault();
             if (scanning) return;
-            setError(null); setNotice(null);
+            clearError(); setNotice(null);
             try {
               const { data } = await projectsApi.putAuth(id, {
                 username: auth.username,
@@ -186,7 +293,7 @@ export default function ProjectDetail() {
               setAuth({ username: data.username || '', password: '', staticToken: '', loginPath: data.loginPath || '' });
               setNotice(t('projects.authSaved'));
             } catch (err) {
-              setError(err.response?.data?.error || err.message);
+              showError(err);
             }
           }}
         >
@@ -208,7 +315,13 @@ export default function ProjectDetail() {
           {Array.isArray(run.notMeasured) && run.notMeasured.length > 0 && (
             <p className="text-slate-500">{t('projects.notMeasured')}: {run.notMeasured.join(', ')}</p>
           )}
-          {run.error && <p className="text-red-600">{run.error}</p>}
+          <ResponseLog
+            message={splitStoredError(run.error).message}
+            log={run.log || splitStoredError(run.error).log}
+            onDelete={canWrite && logs.some((item) => item.runId === run.runId)
+              ? () => handleDeleteLog(logs.find((item) => item.runId === run.runId).id)
+              : undefined}
+          />
         </section>
       )}
       {notice && <p className="text-sm text-emerald-700">{notice}</p>}

@@ -32,6 +32,7 @@ public class EvaluateProjectUseCase
     private readonly ISecurityScanRepository _scans;
     private readonly ILoadTester _k6;
     private readonly ISourceAnalyzer _sources;
+    private readonly IResponseLogRepository _logs;
     private readonly AssessmentOptions _opt;
 
     public EvaluateProjectUseCase(
@@ -50,6 +51,7 @@ public class EvaluateProjectUseCase
         ISecurityScanRepository scans,
         ILoadTester k6,
         ISourceAnalyzer sources,
+        IResponseLogRepository logs,
         AssessmentOptions opt)
     {
         _projects = projects;
@@ -67,6 +69,7 @@ public class EvaluateProjectUseCase
         _scans = scans;
         _k6 = k6;
         _sources = sources;
+        _logs = logs;
         _opt = opt;
     }
 
@@ -74,10 +77,24 @@ public class EvaluateProjectUseCase
     {
         var project = await _projects.GetWithEndpointsAsync(projectId, ct)
                       ?? throw new DomainException("проект не найден");
-        var creds = await ResolveCreds(projectId, req.TargetUsername, req.TargetPassword, null, null, ct);
-        var spec = await LoadSpec(req.OpenApiUrl ?? project.OpenApiUrl, req.BaseUrl ?? project.BaseUrl, creds, ct);
-        await UpsertEndpoints(project, spec.Operations, ct);
-        return spec.Operations.Select(o => new DiscoveredOperationDto(o.Name, o.Method, o.Url, o.Description)).ToList();
+        try
+        {
+            var creds = await ResolveCreds(projectId, req.TargetUsername, req.TargetPassword, null, null, ct);
+            var spec = await LoadSpec(req.OpenApiUrl ?? project.OpenApiUrl, req.BaseUrl ?? project.BaseUrl, creds, ct);
+            await UpsertEndpoints(project, spec.Operations, ct);
+            return spec.Operations.Select(o => new DiscoveredOperationDto(o.Name, o.Method, o.Url, o.Description)).ToList();
+        }
+        catch (DomainException ex)
+        {
+            await _logs.AddAsync(new ResponseLog
+            {
+                ProjectId = projectId,
+                Message = ex.Message,
+                Body = string.IsNullOrWhiteSpace(ex.Log) ? null : ex.Log
+            }, ct);
+            await _uow.SaveChangesAsync(ct);
+            throw;
+        }
     }
 
     public async Task<EvaluateProjectResult> ExecuteAsync(EvaluateProjectRequest req, CancellationToken ct = default)

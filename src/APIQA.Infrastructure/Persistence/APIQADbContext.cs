@@ -18,6 +18,8 @@ public class APIQADbContext : DbContext
     public DbSet<AssessmentCriterion> AssessmentCriteria => Set<AssessmentCriterion>();
     public DbSet<TargetAuth> TargetAuths => Set<TargetAuth>();
     public DbSet<AssessmentRun> AssessmentRuns => Set<AssessmentRun>();
+    public DbSet<ResponseLog> ResponseLogs => Set<ResponseLog>();
+    public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
     public DbSet<QualityScoreProfile> QualityScoreProfiles => Set<QualityScoreProfile>();
     public DbSet<QualityThresholdProfile> QualityThresholdProfiles => Set<QualityThresholdProfile>();
 
@@ -186,6 +188,30 @@ public class APIQADbContext : DbContext
             e.Property(x => x.ThresholdIsDefault).HasColumnName("threshold_is_default");
             e.Property(x => x.CreatedAt).HasColumnName("created_at");
             e.Property(x => x.FinishedAt).HasColumnName("finished_at");
+            e.Property(x => x.ResponseLog).HasColumnName("response_log");
+            e.HasIndex(x => x.ProjectId);
+        });
+
+        model.Entity<UserProfile>(e =>
+        {
+            e.ToTable("user_profiles");
+            e.HasKey(x => x.Username);
+            e.Property(x => x.Username).HasColumnName("username").HasMaxLength(255);
+            e.Property(x => x.FullNameRu).HasColumnName("full_name_ru").HasMaxLength(255);
+            e.Property(x => x.FullNameKz).HasColumnName("full_name_kz").HasMaxLength(255);
+            e.Property(x => x.ShortNameRu).HasColumnName("short_name_ru").HasMaxLength(255);
+            e.Property(x => x.ShortNameKz).HasColumnName("short_name_kz").HasMaxLength(255);
+        });
+
+        model.Entity<ResponseLog>(e =>
+        {
+            e.ToTable("response_logs");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ProjectId).HasColumnName("project_id");
+            e.Property(x => x.RunId).HasColumnName("run_id");
+            e.Property(x => x.Message).HasColumnName("message");
+            e.Property(x => x.Body).HasColumnName("body");
+            e.Property(x => x.CreatedAt).HasColumnName("created_at");
             e.HasIndex(x => x.ProjectId);
         });
 

@@ -4,9 +4,10 @@ import { useLocale } from '../../i18n/LocaleContext';
 import PageHeader from '../shell/PageHeader';
 
 export default function ProfilePage() {
-  const { t } = useLocale();
-  const { displayName, username, role } = useSelector((s) => s.auth);
-  const name = displayName || username || t('profile.user');
+  const { t, lang } = useLocale();
+  const { displayName, username, role, fullNameRu, fullNameKz } = useSelector((s) => s.auth);
+  const fullName = lang === 'KZ' ? (fullNameKz || fullNameRu) : (fullNameRu || displayName);
+  const name = fullName || username || t('profile.user');
   const roleLabel = t(`profile.roles.${role}`);
 
   return (

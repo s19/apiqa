@@ -20,6 +20,8 @@ public class AssessmentRunService
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private readonly IAssessmentRunRepository _runs;
+    private readonly IResponseLogRepository _logs;
+    private readonly IUserProfileRepository _profiles;
     private readonly IProjectRepository _projects;
     private readonly ITargetAuthRepository _auth;
     private readonly ISecretProtector _secrets;
@@ -29,6 +31,8 @@ public class AssessmentRunService
 
     public AssessmentRunService(
         IAssessmentRunRepository runs,
+        IResponseLogRepository logs,
+        IUserProfileRepository profiles,
         IProjectRepository projects,
         ITargetAuthRepository auth,
         ISecretProtector secrets,
@@ -37,6 +41,8 @@ public class AssessmentRunService
         AssessmentRunQueue queue)
     {
         _runs = runs;
+        _logs = logs;
+        _profiles = profiles;
         _projects = projects;
         _auth = auth;
         _secrets = secrets;
@@ -66,7 +72,9 @@ public class AssessmentRunService
         await _runs.AddAsync(run, ct);
         await _uow.SaveChangesAsync(ct);
         _queue.Enqueue(run.Id);
-        return Map(run);
+        var profiles = await _profiles.ListAsync(ct);
+        var number = await _runs.CountUpToAsync(projectId, run.CreatedAt, ct);
+        return Map(run, MatchProfile(profiles, run.StartedBy), number);
     }
 
     public async Task ProcessAsync(Guid runId, CancellationToken ct)
@@ -103,17 +111,57 @@ public class AssessmentRunService
         {
             run.Status = RunStatuses.Failed;
             run.BuildResult = "ERROR";
+            var logged = ex as DomainException;
             run.Error = ex.Message;
+            run.ResponseLog = string.IsNullOrWhiteSpace(logged?.Log) ? null : logged.Log;
             run.FinishedAt = DateTime.UtcNow;
+            await _logs.AddAsync(new ResponseLog
+            {
+                ProjectId = run.ProjectId,
+                RunId = run.Id,
+                Message = ex.Message,
+                Body = run.ResponseLog
+            }, ct);
         }
         await _uow.SaveChangesAsync(ct);
     }
 
-    public async Task<AssessmentRunDto> GetAsync(Guid id, CancellationToken ct) =>
-        Map(await _runs.GetAsync(id, ct) ?? throw new DomainException("прогон не найден"));
+    public async Task<AssessmentRunDto> GetAsync(Guid id, CancellationToken ct)
+    {
+        var run = await _runs.GetAsync(id, ct) ?? throw new DomainException("прогон не найден");
+        var profiles = await _profiles.ListAsync(ct);
+        var number = await _runs.CountUpToAsync(run.ProjectId, run.CreatedAt, ct);
+        return Map(run, MatchProfile(profiles, run.StartedBy), number);
+    }
 
-    public async Task<IReadOnlyList<AssessmentRunDto>> ListAsync(Guid projectId, CancellationToken ct) =>
-        (await _runs.ListByProjectAsync(projectId, ct)).Select(Map).ToList();
+    public async Task<IReadOnlyList<AssessmentRunDto>> ListAsync(Guid projectId, CancellationToken ct)
+    {
+        var runs = await _runs.ListByProjectAsync(projectId, ct);
+        var total = await _runs.CountByProjectAsync(projectId, ct);
+        var profiles = await _profiles.ListAsync(ct);
+        return runs.Select((run, index) => Map(run, MatchProfile(profiles, run.StartedBy), total - index)).ToList();
+    }
+
+    public async Task<IReadOnlyList<ResponseLogDto>> ListLogsAsync(Guid projectId, CancellationToken ct)
+    {
+        _ = await _projects.GetByIdAsync(projectId, ct) ?? throw new DomainException("проект не найден");
+        return (await _logs.ListByProjectAsync(projectId, 20, ct))
+            .Select(x => new ResponseLogDto(x.Id, x.RunId, x.Message, x.Body, x.CreatedAt))
+            .ToList();
+    }
+
+    public async Task DeleteLogAsync(Guid projectId, Guid logId, CancellationToken ct)
+    {
+        var log = await _logs.FindAsync(projectId, logId, ct) ?? throw new DomainException("лог не найден");
+        if (log.RunId is Guid runId)
+        {
+            var run = await _runs.GetAsync(runId, ct);
+            if (run is not null && run.ProjectId == projectId)
+                run.ResponseLog = null;
+        }
+        _logs.Remove(log);
+        await _uow.SaveChangesAsync(ct);
+    }
 
     public async Task<TargetAuthDto> GetAuthAsync(Guid projectId, CancellationToken ct)
     {
@@ -147,19 +195,25 @@ public class AssessmentRunService
     public async Task<OverviewDto> OverviewAsync(CancellationToken ct)
     {
         var projects = await _projects.ListAsync(ct);
+        var profiles = await _profiles.ListAsync(ct);
         var rows = new List<OverviewProjectDto>();
         foreach (var p in projects)
         {
             var latest = await _runs.GetLatestAsync(p.Id, ct);
             var scored = latest?.Score is not null ? latest : await _runs.GetLatestScoredAsync(p.Id, ct);
             var th = p.GateConfig?.PassThreshold ?? QualityGateConfig.DefaultPass;
+            var person = MatchProfile(profiles, latest?.StartedBy);
+            var shortRu = person?.ShortNameRu;
+            var shortKz = person?.ShortNameKz;
             rows.Add(new OverviewProjectDto(
                 p.Id, p.Name,
                 string.IsNullOrWhiteSpace(p.Environment) ? null : p.Environment,
                 string.IsNullOrWhiteSpace(p.Team) ? null : p.Team,
                 p.ApiEndpoints?.Count ?? 0, th, p.GateConfig is null,
-                scored?.Score, scored?.Verdict ?? latest?.Verdict, latest?.FinishedAt ?? latest?.CreatedAt, latest?.Trigger, latest?.StartedBy,
-                latest?.Status));
+                scored?.Score, scored?.Verdict ?? latest?.Verdict, latest?.FinishedAt ?? latest?.CreatedAt, latest?.Trigger,
+                shortRu ?? latest?.StartedBy,
+                latest?.Status,
+                shortRu, shortKz));
         }
         return new OverviewDto(QualityGateConfig.DefaultPass, rows);
     }
@@ -205,15 +259,29 @@ public class AssessmentRunService
         };
         await _runs.AddAsync(run, ct);
         await _uow.SaveChangesAsync(ct);
-        return (result, Map(run));
+        var profiles = await _profiles.ListAsync(ct);
+        var number = await _runs.CountUpToAsync(run.ProjectId, run.CreatedAt, ct);
+        return (result, Map(run, MatchProfile(profiles, run.StartedBy), number));
     }
 
-    public static AssessmentRunDto Map(AssessmentRun r) => new(
+    private static UserProfile? MatchProfile(IReadOnlyList<UserProfile> profiles, string? startedBy)
+    {
+        if (string.IsNullOrWhiteSpace(startedBy)) return null;
+        return profiles.FirstOrDefault(p =>
+            string.Equals(p.Username, startedBy, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(p.FullNameRu, startedBy, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(p.FullNameKz, startedBy, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(p.ShortNameRu, startedBy, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(p.ShortNameKz, startedBy, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static AssessmentRunDto Map(AssessmentRun r, UserProfile? person = null, int testNumber = 0) => new(
         r.Id, r.ProjectId, r.Status, r.Progress, r.Score, r.Threshold, r.ThresholdIsDefault,
         r.ThresholdSource, r.GateStatus, r.Verdict, r.GateReason, r.BuildResult, r.Passed,
         Parse<SubScores>(r.SubScoresJson), Parse<List<string>>(r.WarningsJson),
         Parse<List<string>>(r.NotMeasuredJson), Parse<List<DiscoveredOperationDto>>(r.EndpointsJson),
-        r.Trigger, r.Error, r.CreatedAt, r.FinishedAt);
+        r.Trigger, r.Error, r.CreatedAt, r.FinishedAt, r.ResponseLog,
+        r.StartedBy, person?.ShortNameRu, person?.ShortNameKz, testNumber);
 
     private static T? Parse<T>(string? json) where T : class =>
         string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<T>(json, Json);

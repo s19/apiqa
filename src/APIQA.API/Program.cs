@@ -132,6 +132,9 @@ try
         await AssessmentCriterionSeeder.EnsureAsync(db);
         await QualityScoreSeeder.EnsureAsync(db);
         await QualityThresholdSeeder.EnsureAsync(db);
+        var named = builder.Configuration.GetSection("Users").Get<List<UserEntry>>() ?? new List<UserEntry>();
+        await UserProfileSeeder.EnsureAsync(db, named.Select(u => new UserNameSeed(
+            u.Username, u.DisplayName, u.FullNameRu, u.FullNameKz, u.ShortNameRu, u.ShortNameKz)));
     }
 
     app.UseMiddleware<ExceptionHandlingMiddleware>();
