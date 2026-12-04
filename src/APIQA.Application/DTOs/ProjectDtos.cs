@@ -15,6 +15,12 @@ public record ProjectDto(
     Guid? QualityScoreId,
     Guid? QualityThresholdId,
     string? SourceLocation,
+    string SshLinuxCommand,
+    string SshWindowsCommand,
+    string? TargetServer,
+    string? ServerMemory,
+    string? ServerRam,
+    string? ServerOs,
     DateTime CreatedAt,
     DateTime UpdatedAt);
 
@@ -27,7 +33,14 @@ public record CreateProjectRequest(
     string? OpenApiUrl,
     double? PassThreshold,
     Guid? QualityThresholdId = null,
-    string? SourceLocation = null);
+    string? SourceLocation = null,
+    string? SshHost = null,
+    string? SshUsername = null,
+    string? SshPassword = null,
+    string? TargetServer = null,
+    string? ServerMemory = null,
+    string? ServerRam = null,
+    string? ServerOs = null);
 public record UpdateProjectRequest(
     string? Name,
     string? Description,
@@ -35,7 +48,13 @@ public record UpdateProjectRequest(
     string? Team,
     string? BaseUrl,
     string? OpenApiUrl,
-    string? SourceLocation);
+    string? SourceLocation,
+    string? TargetServer = null,
+    string? ServerMemory = null,
+    string? ServerRam = null,
+    string? ServerOs = null);
+
+public record SshCommandsRequest(string? LinuxCommand, string? WindowsCommand);
 
 public record ScoreWeightsDto(
     double Performance,

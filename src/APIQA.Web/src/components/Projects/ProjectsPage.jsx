@@ -32,6 +32,13 @@ export default function ProjectsPage() {
   const [baseUrl, setBaseUrl] = useState('');
   const [openApiUrl, setOpenApiUrl] = useState('');
   const [sourceLocation, setSourceLocation] = useState('');
+  const [targetServer, setTargetServer] = useState('');
+  const [serverMemory, setServerMemory] = useState('');
+  const [serverRam, setServerRam] = useState('');
+  const [serverOs, setServerOs] = useState('');
+  const [sshHost, setSshHost] = useState('');
+  const [sshUsername, setSshUsername] = useState('');
+  const [sshPassword, setSshPassword] = useState('');
   const [passThreshold, setPassThreshold] = useState('');
   const [thresholds, setThresholds] = useState([]);
   const [error, setError] = useState(null);
@@ -86,9 +93,18 @@ export default function ProjectsPage() {
         baseUrl: baseUrl || null,
         openApiUrl: openApiUrl || null,
         sourceLocation: sourceLocation || null,
-        qualityThresholdId: passThreshold || null
+        qualityThresholdId: passThreshold || null,
+        sshHost: sshHost || null,
+        sshUsername: sshUsername || null,
+        sshPassword: sshPassword || null,
+        targetServer: targetServer || null,
+        serverMemory: serverMemory || null,
+        serverRam: serverRam || null,
+        serverOs: serverOs || null
       });
       setName(''); setDescription(''); setEnvironment(''); setBaseUrl(''); setOpenApiUrl(''); setSourceLocation(''); setPassThreshold('');
+      setTargetServer(''); setServerMemory(''); setServerRam(''); setServerOs('');
+      setSshHost(''); setSshUsername(''); setSshPassword('');
       await reload();
       if (data?.id) selectProject(data.id);
     } catch (err) {
@@ -111,6 +127,25 @@ export default function ProjectsPage() {
           <input placeholder={t('projects.baseUrl')} className="input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
           <input placeholder={t('projects.openApi')} className="input" value={openApiUrl} onChange={(e) => setOpenApiUrl(e.target.value)} />
           <input placeholder={t('projects.source')} className="input md:col-span-3" value={sourceLocation} onChange={(e) => setSourceLocation(e.target.value)} />
+          <fieldset className="md:col-span-3 rounded-lg border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-medium text-navy-900">{t('projects.serverTitle')}</legend>
+            <p className="mb-3 text-xs text-slate-500">{t('projects.serverNote')}</p>
+            <div className="grid gap-3 md:grid-cols-2">
+              <input placeholder={t('projects.serverHost')} className="input" value={targetServer} onChange={(e) => setTargetServer(e.target.value)} />
+              <input placeholder={t('projects.serverOs')} className="input" value={serverOs} onChange={(e) => setServerOs(e.target.value)} />
+              <input placeholder={t('projects.serverMemory')} className="input" value={serverMemory} onChange={(e) => setServerMemory(e.target.value)} />
+              <input placeholder={t('projects.serverRam')} className="input" value={serverRam} onChange={(e) => setServerRam(e.target.value)} />
+            </div>
+          </fieldset>
+          <fieldset className="md:col-span-3 rounded-lg border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-medium text-navy-900">{t('projects.sshTitle')}</legend>
+            <p className="mb-3 text-xs text-slate-500">{t('projects.sshNote')}</p>
+            <div className="grid gap-3 md:grid-cols-3">
+              <input placeholder={t('projects.sshHost')} className="input" value={sshHost} onChange={(e) => setSshHost(e.target.value)} autoComplete="off" />
+              <input placeholder={t('projects.sshUser')} className="input" value={sshUsername} onChange={(e) => setSshUsername(e.target.value)} autoComplete="off" />
+              <input placeholder={t('projects.sshPassword')} className="input" type="password" value={sshPassword} onChange={(e) => setSshPassword(e.target.value)} autoComplete="new-password" />
+            </div>
+          </fieldset>
           <label className="text-xs text-navy-900 font-medium">
             {t('projects.gatePick')}
             <select className="input mt-1" value={passThreshold} onChange={(e) => setPassThreshold(e.target.value)}>

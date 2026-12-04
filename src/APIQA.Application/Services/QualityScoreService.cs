@@ -43,7 +43,7 @@ public class QualityScoreService : IQualityScoreService
 
     public record DocMetrics(
         double OpenApiCoverage, double SchemaCompleteness,
-        double ErrorCodesCoverage, double ChangelogPresence);
+        double ErrorCodesCoverage, double ChangelogPresence, double ReadmePresence);
 
     public record PortMetrics(
         double Adaptability, double Installability, double Replaceability,
@@ -134,7 +134,8 @@ public class QualityScoreService : IQualityScoreService
             0.4000 * Clamp01(m.OpenApiCoverage)
           + 0.3000 * Clamp01(m.SchemaCompleteness)
           + 0.2000 * Clamp01(m.ErrorCodesCoverage)
-          + 0.1000 * Clamp01(m.ChangelogPresence);
+          + 0.0500 * Clamp01(m.ChangelogPresence)
+          + 0.0500 * Clamp01(m.ReadmePresence);
         return R4(raw * 100.0);
     }
 

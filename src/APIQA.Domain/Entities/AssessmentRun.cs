@@ -27,7 +27,7 @@ public class AssessmentRun
     public string? WarningsJson { get; set; }
     public string? NotMeasuredJson { get; set; }
     public string? EndpointsJson { get; set; }
-    public string Trigger { get; set; } = "dashboard";
+    public string Trigger { get; set; } = "manually";
     public string? StartedBy { get; set; }
     public bool FailOnWarn { get; set; } = true;
     public string? Error { get; set; }

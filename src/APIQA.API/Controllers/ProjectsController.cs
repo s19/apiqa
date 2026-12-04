@@ -37,6 +37,11 @@ public class ProjectsController : ControllerBase
         return Created($"/api/projects/{dto.Id}", dto);
     }
 
+    [Authorize(Policy = "Admin")]
+    [HttpPut("/api/projects/{id:guid}/ssh-commands")]
+    public async Task<IActionResult> UpdateSshCommands(Guid id, [FromBody] SshCommandsRequest req, CancellationToken ct) =>
+        Ok(await _svc.UpdateSshCommandsAsync(id, req, ct));
+
     [Authorize(Policy = "Write")]
     [HttpPut("/api/projects/{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateProjectRequest req, CancellationToken ct) =>
@@ -106,7 +111,7 @@ public class ProjectsController : ControllerBase
     {
         try
         {
-            var dto = await _runs.StartAsync(id, req ?? new StartRunRequest(), "dashboard", ct, User.ActorName());
+            var dto = await _runs.StartAsync(id, req ?? new StartRunRequest(), "manually", ct, User.ActorName());
             return Accepted($"/api/runs/{dto.RunId}", dto);
         }
         catch (PipelineException ex) when (ex.StatusCode == 409)

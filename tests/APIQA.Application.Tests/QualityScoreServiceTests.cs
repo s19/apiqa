@@ -17,7 +17,7 @@ public class QualityScoreServiceTests
     private static FuncMetrics PerfectFunc() => new(1, 1, 1, 1, 1);
     private static SecMetrics PerfectSec() => new(0, 0, 0, 0);
     private static CompMetrics PerfectComp() => new(1, 1, 1, 1);
-    private static DocMetrics PerfectDoc() => new(1, 1, 1, 1);
+    private static DocMetrics PerfectDoc() => new(1, 1, 1, 1, 1);
     private static PortMetrics PerfectPort() => new(1, 1, 1, 0, 10);
 
     [Fact]

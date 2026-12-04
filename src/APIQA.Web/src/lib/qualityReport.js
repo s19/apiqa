@@ -142,7 +142,7 @@ function buildMetrics(snapshot, gate, t) {
       row('errorRate', relErr, textOf(relErr, 2, '%'), t('card.lowerBetter'), '20%', part('reliability', 0.2, relErr == null ? null : 1 - clamp01(relErr / 100)), true),
       row('faultTolerance', fault, textOf(fault, 1, '%'), t('card.client4xx'), '20%', part('reliability', 0.2, fault == null ? null : clamp01(fault / 100)), false),
       row('dataIntegrity', integ, textOf(integ, 1, '%'), t('card.nearHundred'), '20%', part('reliability', 0.2, integ == null ? null : clamp01(integ / 100)), false),
-      row('MTTR', mttr, textOf(mttr, 0, ` ${t('card.min')}`), `≤ 30 ${t('card.min')}`, t('report.penalty'), mttr != null && mttr > 30 ? fmt(-10 * weightOf('reliability'), 1) : '0', true)
+      row('MTTR (if CI/CD pipeline)', mttr, textOf(mttr, 0, ` ${t('card.min')}`), `≤ 30 ${t('card.min')}`, t('report.penalty'), mttr != null && mttr > 30 ? fmt(-10 * weightOf('reliability'), 1) : '0', true)
     ]),
     metricBlock('scalability', parent('scalability').title, parent('scalability').score, parent('scalability').weight, parent('scalability').contribution, parent('scalability').threshold, [
       row('throughputScaling', asPct(scal.throughputScaling), textOf(asPct(scal.throughputScaling), 1, '%'), t('card.linearScale'), '35%', part('scalability', 0.35, clamp01(scal.throughputScaling)), false),
@@ -176,12 +176,13 @@ function buildMetrics(snapshot, gate, t) {
       row('openApiCoverage', asPct(doc.openApiCoverage), textOf(asPct(doc.openApiCoverage), 1, '%'), '≥ 95%', '40%', part('documentation', 0.4, clamp01(doc.openApiCoverage)), false),
       row('schemaCompleteness', asPct(doc.schemaCompleteness), textOf(asPct(doc.schemaCompleteness), 1, '%'), '≥ 95%', '30%', part('documentation', 0.3, clamp01(doc.schemaCompleteness)), false),
       row('errorCodesCoverage', asPct(doc.errorCodesCoverage), textOf(asPct(doc.errorCodesCoverage), 1, '%'), '≥ 95%', '20%', part('documentation', 0.2, clamp01(doc.errorCodesCoverage)), false),
-      row('changelogPresence', asPct(doc.changelogPresence), textOf(asPct(doc.changelogPresence), 0, '%'), t('report.present'), '10%', part('documentation', 0.1, clamp01(doc.changelogPresence)), false)
+      row('changelogPresence', asPct(doc.changelogPresence), textOf(asPct(doc.changelogPresence), 0, '%'), t('report.present'), '5%', part('documentation', 0.05, clamp01(doc.changelogPresence)), false),
+      row('readmePresence', asPct(doc.readmePresence), textOf(asPct(doc.readmePresence), 0, '%'), t('report.present'), '5%', part('documentation', 0.05, clamp01(doc.readmePresence)), false)
     ]),
     metricBlock('portability', parent('portability').title, parent('portability').score, parent('portability').weight, parent('portability').contribution, parent('portability').threshold, [
-      row('installability', asPct(port.installability), textOf(asPct(port.installability), 1, '%'), 'docker compose', '30%', part('portability', 0.3, clamp01(port.installability)), false),
-      row('adaptability', asPct(port.adaptability), textOf(asPct(port.adaptability), 1, '%'), t('card.images'), '30%', part('portability', 0.3, clamp01(port.adaptability)), false),
-      row('replaceability', asPct(port.replaceability), textOf(asPct(port.replaceability), 1, '%'), '6/6', '20%', part('portability', 0.2, clamp01(port.replaceability)), false),
+      row('installability (if CI/CD pipeline)', asPct(port.installability), textOf(asPct(port.installability), 1, '%'), 'docker compose', '30%', part('portability', 0.3, clamp01(port.installability)), false),
+      row('adaptability (if CI/CD pipeline)', asPct(port.adaptability), textOf(asPct(port.adaptability), 1, '%'), t('card.images'), '30%', part('portability', 0.3, clamp01(port.adaptability)), false),
+      row('replaceability (if CI/CD pipeline)', asPct(port.replaceability), textOf(asPct(port.replaceability), 1, '%'), '6/6', '20%', part('portability', 0.2, clamp01(port.replaceability)), false),
       row('hardcodedSecretsCount', num(port.hardcodedSecretsCount), textOf(num(port.hardcodedSecretsCount), 0, ''), '0', '20%', part('portability', 0.2, port.hardcodedSecretsCount == null ? null : 1 - clamp01((port.totalChecks > 0 ? port.hardcodedSecretsCount / port.totalChecks : (port.hardcodedSecretsCount > 0 ? 1 : 0)))), true)
     ])
   ];
@@ -239,6 +240,10 @@ function projectFacts(ctx, t, locale, run) {
     [t('report.description'), project.description || '—'],
     [t('report.environment'), env],
     [t('report.baseUrl'), project.baseUrl || '—'],
+    [t('report.server'), project.targetServer || '—'],
+    [t('report.memory'), project.serverMemory || '—'],
+    [t('report.ram'), project.serverRam || '—'],
+    [t('report.os'), project.serverOs || '—'],
     [t('report.openApi'), project.openApiUrl || '—'],
     [t('report.endpoint'), endpoint ? `${endpoint.method || ''} ${endpoint.name || endpoint.url || ''}`.trim() : '—'],
     [t('report.testNumber'), run?.testNumber ? String(run.testNumber) : '—'],
@@ -259,47 +264,15 @@ function previousSnapshot(ctx) {
   return newerFirst.find((item) => item && item !== current && item.id !== current?.id && item.measuredAt !== current?.measuredAt) || null;
 }
 
-function improvementRows(ctx, t) {
-  const current = ctx.latest;
-  const previous = previousSnapshot(ctx);
-  if (!current || !previous) return [];
-  const nowBlocks = buildMetrics(current, ctx.gate, t);
-  const wasBlocks = buildMetrics(previous, ctx.gate, t);
-  const rows = [];
-  const qNow = num(current.overallScore);
-  const qWas = num(previous.overallScore);
-  rows.push({
-    name: 'Q',
-    was: qWas == null ? '—' : fmt(qWas, 1),
-    now: qNow == null ? '—' : fmt(qNow, 1),
-    delta: qNow == null || qWas == null ? '—' : signed(qNow - qWas),
-    outcome: outcome(qNow == null || qWas == null ? null : qNow - qWas, false, t)
-  });
-  nowBlocks.forEach((block, index) => {
-    const was = wasBlocks[index];
-    const nowScore = num(current.scores?.[block.key]);
-    const wasScore = num(previous.scores?.[block.key]);
-    rows.push({
-      name: block.title,
-      was: was?.score || '—',
-      now: block.score,
-      delta: nowScore == null || wasScore == null ? '—' : signed(nowScore - wasScore),
-      outcome: outcome(nowScore == null || wasScore == null ? null : nowScore - wasScore, false, t)
-    });
-    block.children.forEach((child, childIndex) => {
-      const before = was?.children?.[childIndex];
-      if (child.raw == null && before?.raw == null) return;
-      const delta = child.raw == null || before?.raw == null ? null : child.raw - before.raw;
-      rows.push({
-        name: `    ${child.name}`,
-        was: before?.text || '—',
-        now: child.text,
-        delta: delta == null ? '—' : signed(delta, Math.abs(delta) < 10 ? 2 : 1),
-        outcome: outcome(delta, child.lowerBetter, t)
-      });
-    });
-  });
-  return rows;
+function shift(now, was, lowerBetter, t, hasPrevious, wasText, digits) {
+  if (!hasPrevious) return ['—', '—', '—'];
+  const shown = wasText || '—';
+  if (now == null || was == null || Number.isNaN(Number(now)) || Number.isNaN(Number(was))) {
+    return [shown, '—', t('report.noData')];
+  }
+  const delta = Number(now) - Number(was);
+  const places = digits ?? (Math.abs(delta) < 10 ? 2 : 1);
+  return [shown, signed(delta, places), outcome(delta, lowerBetter, t)];
 }
 
 export async function downloadQualityReport(ctx, t, locale) {
@@ -310,74 +283,99 @@ export async function downloadQualityReport(ctx, t, locale) {
   doc.addFont('DejaVuSans.ttf', 'DejaVu', 'bold');
   doc.setFont('DejaVu');
 
-  const margin = 36;
-  doc.setFontSize(16);
-  doc.text(t('report.title'), margin, 42);
-  doc.setFontSize(9);
+  const margin = 22;
+  const contentWidth = doc.internal.pageSize.getWidth() - margin * 2;
+  doc.setFontSize(13);
+  doc.text(t('report.title'), margin, 26);
+  doc.setFontSize(8);
   doc.setTextColor(80);
-  doc.text(ctx.selectedProject?.name || '', margin, 58);
+  doc.text(ctx.selectedProject?.name || '', margin, 38);
   doc.setTextColor(20);
 
+  const facts = projectFacts(ctx, t, locale, run);
+  const paired = [];
+  for (let i = 0; i < facts.length; i += 2) {
+    paired.push([facts[i][0], facts[i][1], facts[i + 1]?.[0] || '', facts[i + 1]?.[1] || '']);
+  }
+  const labelWidth = 102;
+  const valueWidth = contentWidth / 2 - labelWidth;
+
   autoTable(doc, {
-    startY: 70,
-    margin: { left: margin, right: margin },
+    startY: 44,
+    margin: { left: margin, right: margin, top: 16, bottom: 14 },
     theme: 'plain',
-    styles: { font: 'DejaVu', fontSize: 9, cellPadding: 3, textColor: [20, 32, 48] },
-    columnStyles: { 0: { cellWidth: 130, textColor: [80, 90, 105] }, 1: { cellWidth: 390 } },
-    body: projectFacts(ctx, t, locale, run)
-  });
-
-  const body = [];
-  buildMetrics(ctx.latest, ctx.gate, t).forEach((block) => {
-    body.push([
-      { content: block.title, styles: { fillColor: [22, 63, 115], textColor: 255 } },
-      { content: block.score, styles: { fillColor: [22, 63, 115], textColor: 255 } },
-      { content: block.weight, styles: { fillColor: [22, 63, 115], textColor: 255 } },
-      { content: block.contribution, styles: { fillColor: [22, 63, 115], textColor: 255 } },
-      { content: block.threshold, styles: { fillColor: [22, 63, 115], textColor: 255 } }
-    ]);
-    block.children.forEach((child) => {
-      body.push([`    ${child.name}`, child.text, child.weight, child.contribution, child.goal]);
-    });
-  });
-
-  autoTable(doc, {
-    startY: doc.lastAutoTable.finalY + 16,
-    margin: { left: margin, right: margin },
-    styles: { font: 'DejaVu', fontSize: 8, cellPadding: 3, overflow: 'linebreak' },
-    headStyles: { font: 'DejaVu', fontStyle: 'bold', fillColor: [15, 40, 72], textColor: 255 },
-    head: [[t('report.metric'), t('report.value'), t('report.weight'), t('report.contribution'), t('report.goal')]],
-    body,
-    columnStyles: { 0: { cellWidth: 150 }, 1: { cellWidth: 80 }, 2: { cellWidth: 50 }, 3: { cellWidth: 60 }, 4: { cellWidth: 180 } }
+    styles: { font: 'DejaVu', fontSize: 8, cellPadding: 1.4, textColor: [20, 32, 48], overflow: 'ellipsize' },
+    columnStyles: {
+      0: { cellWidth: labelWidth, textColor: [80, 90, 105] },
+      1: { cellWidth: valueWidth },
+      2: { cellWidth: labelWidth, textColor: [80, 90, 105] },
+      3: { cellWidth: valueWidth }
+    },
+    body: paired
   });
 
   const previous = previousSnapshot(ctx);
-  const changes = improvementRows(ctx, t);
-  let y = doc.lastAutoTable.finalY + 22;
-  if (y > 760) {
-    doc.addPage();
-    y = 42;
-  }
+  const when = previous?.measuredAt
+    ? `${t('report.improvements')}: ${new Date(previous.measuredAt).toLocaleString(locale)} → ${ctx.latest?.measuredAt ? new Date(ctx.latest.measuredAt).toLocaleString(locale) : ''}`
+    : t('report.noPrev');
+  const noteY = doc.lastAutoTable.finalY + 10;
   doc.setFont('DejaVu');
-  doc.setFontSize(13);
-  doc.setTextColor(20);
-  doc.text(t('report.improvements'), margin, y);
   doc.setFontSize(8);
   doc.setTextColor(80);
-  const when = previous?.measuredAt
-    ? `${new Date(previous.measuredAt).toLocaleString(locale)} → ${ctx.latest?.measuredAt ? new Date(ctx.latest.measuredAt).toLocaleString(locale) : ''}`
-    : t('report.noPrev');
-  doc.text(when, margin, y + 14);
+  const noteLines = doc.splitTextToSize(when, contentWidth);
+  doc.text(noteLines, margin, noteY);
+  doc.setTextColor(20);
 
+  const wasBlocks = previous ? buildMetrics(previous, ctx.gate, t) : null;
+  const group = (text) => ({ content: text, styles: { fillColor: [22, 63, 115], textColor: 255, fontStyle: 'bold' } });
+  const body = [];
+  buildMetrics(ctx.latest, ctx.gate, t).forEach((block, index) => {
+    const was = wasBlocks?.[index];
+    const nowScore = num(ctx.latest?.scores?.[block.key]);
+    const wasScore = previous ? num(previous.scores?.[block.key]) : null;
+    const [wasCell, deltaCell, resultCell] = shift(nowScore, wasScore, false, t, Boolean(previous), was?.score, 1);
+    body.push([
+      group(block.title),
+      group(block.score),
+      group(block.weight),
+      group(block.contribution),
+      group(''),
+      group(wasCell),
+      group(deltaCell),
+      group(resultCell)
+    ]);
+    block.children.forEach((child, childIndex) => {
+      const before = was?.children?.[childIndex];
+      const compared = shift(child.raw, before?.raw, child.lowerBetter, t, Boolean(previous), before?.text);
+      body.push([`  ${child.name}`, child.text, child.weight, child.contribution, child.goal, ...compared]);
+    });
+  });
+
+  const metricWidth = 122;
+  const valueCol = 56;
+  const weightCol = 34;
+  const contributionCol = 56;
+  const goalCol = 78;
+  const wasCol = 56;
+  const deltaCol = 46;
   autoTable(doc, {
-    startY: y + 22,
-    margin: { left: margin, right: margin },
-    styles: { font: 'DejaVu', fontSize: 8, cellPadding: 3 },
-    headStyles: { font: 'DejaVu', fontStyle: 'bold', fillColor: [15, 40, 72], textColor: 255 },
-    head: [[t('report.indicator'), t('report.was'), t('report.now'), t('report.delta'), t('report.result')]],
-    body: changes.length
-      ? changes.map((item) => [item.name, item.was, item.now, item.delta, item.outcome])
-      : [[{ content: t('report.noPrev'), colSpan: 5 }]]
+    startY: noteY + noteLines.length * 10,
+    margin: { left: margin, right: margin, bottom: 14 },
+    tableWidth: contentWidth,
+    styles: { font: 'DejaVu', fontSize: 8, cellPadding: 1.5, overflow: 'ellipsize', valign: 'middle', textColor: [20, 32, 48] },
+    headStyles: { font: 'DejaVu', fontStyle: 'bold', fillColor: [15, 40, 72], textColor: 255, fontSize: 7, overflow: 'linebreak', cellPadding: 1.6 },
+    head: [[t('report.metric'), t('report.value'), t('report.weight'), t('report.contribution'), t('report.goal'), t('report.was'), t('report.delta'), t('report.result')]],
+    body,
+    columnStyles: {
+      0: { cellWidth: metricWidth, overflow: 'linebreak' },
+      1: { cellWidth: valueCol },
+      2: { cellWidth: weightCol },
+      3: { cellWidth: contributionCol },
+      4: { cellWidth: goalCol },
+      5: { cellWidth: wasCol },
+      6: { cellWidth: deltaCol },
+      7: { cellWidth: contentWidth - metricWidth - valueCol - weightCol - contributionCol - goalCol - wasCol - deltaCol }
+    }
   });
 
   const safe = String(ctx.selectedProject?.name || 'apiqa').replace(/[^\w\u0400-\u04FF.-]+/g, '_');

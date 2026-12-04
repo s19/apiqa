@@ -106,17 +106,15 @@ def doc_from_openapi(spec, repo):
             with_schema += 1
         if any(str(c).startswith(("4", "5")) or str(c) == "default" for c in responses):
             with_errors += 1
-    changelog = 0.0
-    for name in ("CHANGELOG.md", "CHANGELOG", "CHANGES.md", "HISTORY.md"):
-        p = os.path.join(repo, name)
-        if os.path.isfile(p) and os.path.getsize(p) > 0:
-            changelog = 1.0
-            break
+    def present(*names):
+        return 1.0 if any(os.path.isfile(os.path.join(repo, name)) and os.path.getsize(os.path.join(repo, name)) > 0 for name in names) else 0.0
+
     return {
         "openApiCoverage": round(described / n, 4),
         "schemaCompleteness": round(with_schema / n, 4),
         "errorCodesCoverage": round(with_errors / n, 4),
-        "changelogPresence": changelog,
+        "changelogPresence": present("CHANGELOG.md", "CHANGELOG", "CHANGES.md", "HISTORY.md"),
+        "readmePresence": present("README.md", "README", "readme.md"),
     }, n
 
 
@@ -332,9 +330,7 @@ def main():
     failed = [k for k, v in checks.items() if not v]
     if failed:
         warnings.append("info: не пройдены проверки replaceability: " + ", ".join(failed))
-    readme = any(os.path.isfile(os.path.join(a.repo, n)) and os.path.getsize(os.path.join(a.repo, n)) > 0
-                 for n in ("README.md", "README", "readme.md"))
-    extras["readmePresent"] = readme
+    extras["readmePresent"] = bool(doc.get("readmePresence"))
     if a.semgrep:
         sg = load_json(a.semgrep, "semgrep") or {}
         findings = sg.get("results", [])

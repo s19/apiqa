@@ -37,6 +37,15 @@ public class APIQADbContext : DbContext
             e.Property(x => x.BaseUrl).HasColumnName("base_url").HasMaxLength(1024);
             e.Property(x => x.OpenApiUrl).HasColumnName("open_api_url").HasMaxLength(1024);
             e.Property(x => x.SourceLocation).HasColumnName("source_location").HasMaxLength(1024);
+            e.Property(x => x.SshHost).HasColumnName("ssh_host").HasMaxLength(255);
+            e.Property(x => x.SshUsername).HasColumnName("ssh_username").HasMaxLength(255);
+            e.Property(x => x.SshPasswordProtected).HasColumnName("ssh_password_protected");
+            e.Property(x => x.SshLinuxCommand).HasColumnName("ssh_linux_command");
+            e.Property(x => x.SshWindowsCommand).HasColumnName("ssh_windows_command");
+            e.Property(x => x.TargetServer).HasColumnName("target_server").HasMaxLength(255);
+            e.Property(x => x.ServerMemory).HasColumnName("server_memory").HasMaxLength(255);
+            e.Property(x => x.ServerRam).HasColumnName("server_ram").HasMaxLength(255);
+            e.Property(x => x.ServerOs).HasColumnName("server_os").HasMaxLength(255);
             e.Property(x => x.CreatedAt).HasColumnName("created_at");
             e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
             e.HasMany(x => x.ApiEndpoints).WithOne(x => x.Project).HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);

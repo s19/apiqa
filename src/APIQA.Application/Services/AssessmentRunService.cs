@@ -210,7 +210,7 @@ public class AssessmentRunService
                 string.IsNullOrWhiteSpace(p.Environment) ? null : p.Environment,
                 string.IsNullOrWhiteSpace(p.Team) ? null : p.Team,
                 p.ApiEndpoints?.Count ?? 0, th, p.GateConfig is null,
-                scored?.Score, scored?.Verdict ?? latest?.Verdict, latest?.FinishedAt ?? latest?.CreatedAt, latest?.Trigger,
+                scored?.Score, scored?.Verdict ?? latest?.Verdict, latest?.FinishedAt ?? latest?.CreatedAt, LaunchMode(latest?.Trigger),
                 shortRu ?? latest?.StartedBy,
                 latest?.Status,
                 shortRu, shortKz));
@@ -232,7 +232,7 @@ public class AssessmentRunService
             req.ProjectId, req.ProjectName, req.OpenApiUrl, req.BaseUrl,
             req.Auth?.Username, req.Auth?.Password, req.Metrics,
             req.IncludeSecurityScan, req.Options?.AllowUnsafeMethods ?? false, req.FailOnWarn,
-            req.Options?.CpuUsage, req.Options?.MemoryUsage, req.Auth?.Token, "pipeline", req.Auth?.LoginPath), ct);
+            req.Options?.CpuUsage, req.Options?.MemoryUsage, req.Auth?.Token, "automatically", req.Auth?.LoginPath), ct);
 
         var run = new AssessmentRun
         {
@@ -252,7 +252,7 @@ public class AssessmentRunService
             WarningsJson = JsonSerializer.Serialize(result.Warnings, Json),
             NotMeasuredJson = JsonSerializer.Serialize(result.NotMeasured ?? [], Json),
             EndpointsJson = JsonSerializer.Serialize(result.Endpoints, Json),
-            Trigger = "pipeline",
+            Trigger = "automatically",
             StartedBy = string.IsNullOrWhiteSpace(startedBy) ? null : startedBy.Trim(),
             FailOnWarn = req.FailOnWarn,
             FinishedAt = DateTime.UtcNow
@@ -263,6 +263,12 @@ public class AssessmentRunService
         var number = await _runs.CountUpToAsync(run.ProjectId, run.CreatedAt, ct);
         return (result, Map(run, MatchProfile(profiles, run.StartedBy), number));
     }
+
+    private static string LaunchMode(string? trigger) => trigger switch
+    {
+        "pipeline" or "automatically" => "automatically",
+        _ => "manually"
+    };
 
     private static UserProfile? MatchProfile(IReadOnlyList<UserProfile> profiles, string? startedBy)
     {
@@ -280,7 +286,7 @@ public class AssessmentRunService
         r.ThresholdSource, r.GateStatus, r.Verdict, r.GateReason, r.BuildResult, r.Passed,
         Parse<SubScores>(r.SubScoresJson), Parse<List<string>>(r.WarningsJson),
         Parse<List<string>>(r.NotMeasuredJson), Parse<List<DiscoveredOperationDto>>(r.EndpointsJson),
-        r.Trigger, r.Error, r.CreatedAt, r.FinishedAt, r.ResponseLog,
+        LaunchMode(r.Trigger), r.Error, r.CreatedAt, r.FinishedAt, r.ResponseLog,
         r.StartedBy, person?.ShortNameRu, person?.ShortNameKz, testNumber);
 
     private static T? Parse<T>(string? json) where T : class =>

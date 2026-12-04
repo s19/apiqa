@@ -60,12 +60,20 @@ function ResponseLog({ message, log, onDelete }) {
 export default function ProjectDetail() {
   const { t } = useLocale();
   const { id } = useParams();
-  const canWrite = ['admin', 'ci', 'operator'].includes(useSelector((s) => s.auth.role));
+  const role = useSelector((s) => s.auth.role);
+  const canWrite = ['admin', 'ci', 'operator'].includes(role);
+  const isAdmin = role === 'admin';
   const [project, setProject] = useState(null);
   const [endpoints, setEndpoints] = useState([]);
   const [form, setForm] = useState({ name: '', url: '', method: 'GET', description: '' });
   const [scan, setScan] = useState({ openApiUrl: '', baseUrl: '' });
   const [sourceLocation, setSourceLocation] = useState('');
+  const [targetServer, setTargetServer] = useState('');
+  const [serverMemory, setServerMemory] = useState('');
+  const [serverRam, setServerRam] = useState('');
+  const [serverOs, setServerOs] = useState('');
+  const [sshLinux, setSshLinux] = useState('');
+  const [sshWindows, setSshWindows] = useState('');
   const [auth, setAuth] = useState({ username: '', password: '', staticToken: '', loginPath: '' });
   const [authMeta, setAuthMeta] = useState(null);
   const [run, setRun] = useState(null);
@@ -96,6 +104,12 @@ export default function ProjectDetail() {
       projectsApi.listLogs(id).catch(() => ({ data: [] }))
     ]);
     setProject(p); setEndpoints(eps); setSourceLocation(p.sourceLocation || '');
+    setTargetServer(p.targetServer || '');
+    setServerMemory(p.serverMemory || '');
+    setServerRam(p.serverRam || '');
+    setServerOs(p.serverOs || '');
+    setSshLinux(p.sshLinuxCommand || '');
+    setSshWindows(p.sshWindowsCommand || '');
     setScan((s) => ({ ...s, openApiUrl: p.openApiUrl || s.openApiUrl, baseUrl: p.baseUrl || s.baseUrl }));
     setAuthMeta(authRes.data);
     setAuth((prev) => ({
@@ -199,6 +213,42 @@ export default function ProjectDetail() {
       )}
       {scanning && <p className="text-sm text-navy-800">{t('projects.scanLocked')}</p>}
 
+      <form
+        className="card p-4 space-y-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!canWrite || scanning) return;
+          clearError(); setNotice(null);
+          try {
+            const { data } = await projectsApi.update(id, {
+              targetServer,
+              serverMemory,
+              serverRam,
+              serverOs
+            });
+            setTargetServer(data.targetServer || '');
+            setServerMemory(data.serverMemory || '');
+            setServerRam(data.serverRam || '');
+            setServerOs(data.serverOs || '');
+            setNotice(t('projects.serverSaved'));
+          } catch (err) {
+            showError(err);
+          }
+        }}
+      >
+        <fieldset disabled={!canWrite || scanning} className="space-y-3 border-0 p-0 m-0 min-w-0">
+          <legend className="text-sm font-medium text-navy-900">{t('projects.serverTitle')}</legend>
+          <p className="text-xs text-slate-500">{t('projects.serverNote')}</p>
+          <div className="grid gap-3 md:grid-cols-2">
+            <input className="input" placeholder={t('projects.serverHost')} value={targetServer} onChange={(e) => setTargetServer(e.target.value)} />
+            <input className="input" placeholder={t('projects.serverOs')} value={serverOs} onChange={(e) => setServerOs(e.target.value)} />
+            <input className="input" placeholder={t('projects.serverMemory')} value={serverMemory} onChange={(e) => setServerMemory(e.target.value)} />
+            <input className="input" placeholder={t('projects.serverRam')} value={serverRam} onChange={(e) => setServerRam(e.target.value)} />
+          </div>
+          {canWrite && <button className="btn-primary" disabled={scanning}>{t('projects.serverSave')}</button>}
+        </fieldset>
+      </form>
+
       {canWrite && (
         <form
           className="card p-4 grid md:grid-cols-2 gap-3"
@@ -226,6 +276,42 @@ export default function ProjectDetail() {
           <fieldset disabled={scanning} className="contents">
             <input className="input md:col-span-2" placeholder={t('projects.source')} value={sourceLocation} onChange={(e) => setSourceLocation(e.target.value)} />
             <button className="btn-primary" disabled={scanning}>{t('projects.saveSource')}</button>
+          </fieldset>
+        </form>
+      )}
+
+      {isAdmin && (
+        <form
+          className="card p-4 space-y-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (scanning) return;
+            clearError(); setNotice(null);
+            try {
+              const { data } = await projectsApi.updateSshCommands(id, {
+                linuxCommand: sshLinux,
+                windowsCommand: sshWindows
+              });
+              setSshLinux(data.sshLinuxCommand || '');
+              setSshWindows(data.sshWindowsCommand || '');
+              setNotice(t('projects.sshScriptSaved'));
+            } catch (err) {
+              showError(err);
+            }
+          }}
+        >
+          <fieldset disabled={scanning} className="space-y-3 border-0 p-0 m-0 min-w-0">
+            <h2 className="font-semibold text-navy-900">{t('projects.sshScriptTitle')}</h2>
+            <p className="text-xs text-slate-500">{t('projects.sshScriptNote')}</p>
+            <label className="block text-xs font-medium text-navy-900">
+              {t('projects.sshLinux')}
+              <textarea className="input mt-1 min-h-24 font-mono text-xs" value={sshLinux} onChange={(e) => setSshLinux(e.target.value)} />
+            </label>
+            <label className="block text-xs font-medium text-navy-900">
+              {t('projects.sshWindows')}
+              <textarea className="input mt-1 min-h-24 font-mono text-xs" value={sshWindows} onChange={(e) => setSshWindows(e.target.value)} />
+            </label>
+            <button className="btn-primary" disabled={scanning}>{t('projects.sshScriptSave')}</button>
           </fieldset>
         </form>
       )}

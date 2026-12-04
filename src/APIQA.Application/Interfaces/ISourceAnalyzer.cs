@@ -17,6 +17,7 @@ public record SourceToolsResult(
     int FilesChecked,
     IReadOnlyList<SourceSecret> Secrets,
     double Changelog,
+    double Readme,
     IReadOnlyList<string> Warnings);
 
 public interface ISourceAnalyzer

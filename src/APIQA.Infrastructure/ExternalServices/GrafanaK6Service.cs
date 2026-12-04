@@ -56,7 +56,22 @@ public class GrafanaK6Service : ILoadTester
             Num(root, "p95Ms"),
             Num(root, "ttfbMs"),
             Num(root, "rps"),
-            Num(root, "errorRate"));
+            Num(root, "errorRate"),
+            new K6Func(
+                FuncNum(root, "completeness"),
+                FuncNum(root, "correctness"),
+                FuncNum(root, "contractConformance"),
+                FuncNum(root, "httpCompliance"),
+                FuncNum(root, "idempotency")));
+    }
+
+    private static double? FuncNum(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty("func", out var func) || func.ValueKind != JsonValueKind.Object)
+            return null;
+        if (!func.TryGetProperty(name, out var value) || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return null;
+        return value.TryGetDouble(out var number) ? Math.Clamp(number, 0, 1) : null;
     }
 
     private static double Num(JsonElement root, string name) =>

@@ -473,8 +473,12 @@ function DocBody({ ctx }) {
         </div>
       ))}
       <p className="mttr-row">
-        changelogPresence (10%)
+        changelogPresence (5%)
         <Check ok={num(m.changelogPresence) == null ? null : num(m.changelogPresence) >= 1} />
+      </p>
+      <p className="mttr-row">
+        readmePresence (5%)
+        <Check ok={num(m.readmePresence) == null ? null : num(m.readmePresence) >= 1} />
       </p>
       <ChartBox title={t('card.docMatrix')} empty={ops.length ? null : t('card.noData')}>
         <table className="matrix-table">
@@ -522,9 +526,9 @@ function PortBody({ ctx }) {
   return (
     <>
       <SubTable>
-        <Submetric name="installability" weight={0.3} value={asPct(m.installability)} unit="%" goal="docker compose" ok={num(m.installability) == null ? null : num(m.installability) >= 1} />
-        <Submetric name="adaptability" weight={0.3} value={asPct(m.adaptability)} unit="%" goal={t('card.images')} ok={num(m.adaptability) == null ? null : num(m.adaptability) >= 1} />
-        <Submetric name="replaceability" weight={0.2} value={asPct(m.replaceability)} unit="%" goal="6/6" ok={num(m.replaceability) == null ? null : num(m.replaceability) >= 1} />
+        <Submetric name="installability (if CI/CD pipeline)" weight={0.3} value={asPct(m.installability)} unit="%" goal="docker compose" ok={num(m.installability) == null ? null : num(m.installability) >= 1} />
+        <Submetric name="adaptability (if CI/CD pipeline)" weight={0.3} value={asPct(m.adaptability)} unit="%" goal={t('card.images')} ok={num(m.adaptability) == null ? null : num(m.adaptability) >= 1} />
+        <Submetric name="replaceability (if CI/CD pipeline)" weight={0.2} value={asPct(m.replaceability)} unit="%" goal="6/6" ok={num(m.replaceability) == null ? null : num(m.replaceability) >= 1} />
         <Submetric name="hardcodedSecretsCount" weight={0.2} value={secretsCount} unit="" goal="0" ok={secretsCount == null ? null : secretsCount === 0} />
       </SubTable>
       {extras.matrix && <p>{t('card.matrixScore')}: {extras.matrix.passed ?? '—'} / {extras.matrix.total ?? '—'}</p>}

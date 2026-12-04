@@ -53,6 +53,25 @@ public class ProjectService
         if (req.BaseUrl is not null) p.BaseUrl = req.BaseUrl;
         if (req.OpenApiUrl is not null) p.OpenApiUrl = req.OpenApiUrl;
         if (req.SourceLocation is not null) p.SourceLocation = req.SourceLocation;
+        if (req.TargetServer is not null) p.TargetServer = req.TargetServer.Trim();
+        if (req.ServerMemory is not null) p.ServerMemory = req.ServerMemory.Trim();
+        if (req.ServerRam is not null) p.ServerRam = req.ServerRam.Trim();
+        if (req.ServerOs is not null) p.ServerOs = req.ServerOs.Trim();
+        _projects.Update(p);
+        await _uow.SaveChangesAsync(ct);
+        return _mapper.Map<ProjectDto>(p);
+    }
+
+    public async Task<ProjectDto> UpdateSshCommandsAsync(Guid id, SshCommandsRequest req, CancellationToken ct = default)
+    {
+        var p = await _projects.GetByIdAsync(id, ct) ?? throw new DomainException("проект не найден");
+        p.SshLinuxCommand = string.IsNullOrWhiteSpace(req.LinuxCommand) || req.LinuxCommand.Trim() == SshMeasureCommands.Linux
+            ? ""
+            : req.LinuxCommand.Trim();
+        p.SshWindowsCommand = string.IsNullOrWhiteSpace(req.WindowsCommand) || req.WindowsCommand.Trim() == SshMeasureCommands.Windows.Trim()
+            ? ""
+            : req.WindowsCommand.Trim();
+        p.UpdatedAt = DateTime.UtcNow;
         _projects.Update(p);
         await _uow.SaveChangesAsync(ct);
         return _mapper.Map<ProjectDto>(p);

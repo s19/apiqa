@@ -11,12 +11,14 @@ public class CreateProjectUseCase
     private readonly IProjectRepository _projects;
     private readonly IUnitOfWork _uow;
     private readonly IMapper _mapper;
+    private readonly ISecretProtector _secrets;
 
-    public CreateProjectUseCase(IProjectRepository projects, IUnitOfWork uow, IMapper mapper)
+    public CreateProjectUseCase(IProjectRepository projects, IUnitOfWork uow, IMapper mapper, ISecretProtector secrets)
     {
         _projects = projects;
         _uow = uow;
         _mapper = mapper;
+        _secrets = secrets;
     }
 
     public async Task<ProjectDto> ExecuteAsync(CreateProjectRequest req, CancellationToken ct = default)
@@ -36,6 +38,13 @@ public class CreateProjectUseCase
             BaseUrl = req.BaseUrl ?? "",
             OpenApiUrl = req.OpenApiUrl ?? "",
             SourceLocation = req.SourceLocation ?? "",
+            SshHost = req.SshHost?.Trim() ?? "",
+            SshUsername = req.SshUsername?.Trim() ?? "",
+            SshPasswordProtected = _secrets.Protect(req.SshPassword),
+            TargetServer = req.TargetServer?.Trim() ?? "",
+            ServerMemory = req.ServerMemory?.Trim() ?? "",
+            ServerRam = req.ServerRam?.Trim() ?? "",
+            ServerOs = req.ServerOs?.Trim() ?? "",
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
         };

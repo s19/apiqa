@@ -51,6 +51,7 @@ public class SourceToolsService : ISourceAnalyzer
             Math.Max(1, (int)Num(semgrep, "files", 1)),
             Secrets(semgrep),
             Num(root, "changelog"),
+            Num(root, "readme"),
             warnings);
     }
 

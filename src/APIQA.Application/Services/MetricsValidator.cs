@@ -9,7 +9,7 @@ public static class MetricsValidator
         "ErrorRate","Availability","FaultTolerance","DataIntegrity","ThroughputScaling","LatencyDegradation",
         "CpuUsage","MemoryUsage","Completeness","Correctness","ContractConformance","HttpCompliance",
         "Idempotency","Interoperability","BackwardCompatibility","OpenApiCompliance","ContentNegotiation",
-        "OpenApiCoverage","SchemaCompleteness","ErrorCodesCoverage","ChangelogPresence",
+        "OpenApiCoverage","SchemaCompleteness","ErrorCodesCoverage","ChangelogPresence","ReadmePresence",
         "Adaptability","Installability","Replaceability"
     };
 

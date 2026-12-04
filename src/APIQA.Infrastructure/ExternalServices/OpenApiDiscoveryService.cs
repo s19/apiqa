@@ -87,8 +87,10 @@ public class OpenApiDiscoveryService : IOpenApiDiscovery
             Math.Round(ops.Count(o => o.Documented) / (double)n, 4),
             Math.Round(ops.Count(o => o.Has2xxSchema) / (double)n, 4),
             Math.Round(ops.Count(o => o.HasErrorResponses) / (double)n, 4),
+            0,
             0);
         warnings.Add("doc.changelogPresence: репозиторий недоступен при сканировании по URL — принято 0");
+        warnings.Add("doc.readmePresence: репозиторий недоступен при сканировании по URL — принято 0");
         return new DiscoveredSpec(ops.Take(80).ToList(), docIn, warnings);
     }
 

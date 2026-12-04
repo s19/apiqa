@@ -27,7 +27,7 @@ public static class DependencyInjection
         services.AddScoped<ISecurityScanRepository, SecurityScanRepository>();
         services.AddScoped<ISecurityScanner, OwaspZapService>();
         services.AddHttpClient("probe", c => c.Timeout = TimeSpan.FromSeconds(20));
-        services.AddHttpClient("k6", c => c.Timeout = TimeSpan.FromSeconds(100));
+        services.AddHttpClient("k6", c => c.Timeout = TimeSpan.FromSeconds(160));
         services.AddHttpClient("source-tools", c => c.Timeout = TimeSpan.FromMinutes(6));
         services.AddScoped<IAssessmentRunRepository, AssessmentRunRepository>();
         services.AddScoped<IResponseLogRepository, ResponseLogRepository>();
@@ -39,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<IOpenApiDiscovery, OpenApiDiscoveryService>();
         services.AddScoped<IEndpointProbe, EndpointProbeService>();
         services.AddScoped<ILoadTester, GrafanaK6Service>();
+        services.AddScoped<IHostResourceProbe, SshHostResourceProbe>();
         services.AddScoped<ISourceAnalyzer, SourceToolsService>();
         services.AddScoped<IMetricsCollector, PrometheusMetricsCollector>();
         services.AddScoped<IReportStorageService, FileServiceReportStorage>();

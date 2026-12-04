@@ -1,4 +1,5 @@
 ﻿using APIQA.Application.DTOs;
+using APIQA.Application.Services;
 using APIQA.Domain.Entities;
 using APIQA.Domain.ValueObjects;
 using AutoMapper;
@@ -18,7 +19,13 @@ public class MappingProfile : Profile
             .ForCtorParam("HasGateConfig", o => o.MapFrom(p => p.GateConfig != null))
             .ForCtorParam("QualityScoreId", o => o.MapFrom(p => p.QualityScoreId))
             .ForCtorParam("QualityThresholdId", o => o.MapFrom(p => p.QualityThresholdId))
-            .ForCtorParam("SourceLocation", o => o.MapFrom(p => string.IsNullOrWhiteSpace(p.SourceLocation) ? null : p.SourceLocation));
+            .ForCtorParam("SourceLocation", o => o.MapFrom(p => string.IsNullOrWhiteSpace(p.SourceLocation) ? null : p.SourceLocation))
+            .ForCtorParam("SshLinuxCommand", o => o.MapFrom(p => SshMeasureCommands.EffectiveLinux(p.SshLinuxCommand)))
+            .ForCtorParam("SshWindowsCommand", o => o.MapFrom(p => SshMeasureCommands.EffectiveWindows(p.SshWindowsCommand)))
+            .ForCtorParam("TargetServer", o => o.MapFrom(p => string.IsNullOrWhiteSpace(p.TargetServer) ? null : p.TargetServer))
+            .ForCtorParam("ServerMemory", o => o.MapFrom(p => string.IsNullOrWhiteSpace(p.ServerMemory) ? null : p.ServerMemory))
+            .ForCtorParam("ServerRam", o => o.MapFrom(p => string.IsNullOrWhiteSpace(p.ServerRam) ? null : p.ServerRam))
+            .ForCtorParam("ServerOs", o => o.MapFrom(p => string.IsNullOrWhiteSpace(p.ServerOs) ? null : p.ServerOs));
 
         CreateMap<ApiEndpoint, ApiEndpointDto>()
             .ForCtorParam("EffectiveUrl", o => o.MapFrom(e => e.Url));

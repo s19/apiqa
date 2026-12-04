@@ -91,7 +91,7 @@ public class AssessApiQualityUseCase
             new FuncMetrics(f.Completeness!.Value, f.Correctness!.Value, f.ContractConformance!.Value, f.HttpCompliance!.Value, f.Idempotency!.Value),
             secM,
             new CompMetrics(c.Interoperability!.Value, c.BackwardCompatibility!.Value, c.OpenApiCompliance!.Value, c.ContentNegotiation!.Value),
-            new DocMetrics(d.OpenApiCoverage!.Value, d.SchemaCompleteness!.Value, d.ErrorCodesCoverage!.Value, d.ChangelogPresence!.Value),
+            new DocMetrics(d.OpenApiCoverage!.Value, d.SchemaCompleteness!.Value, d.ErrorCodesCoverage!.Value, d.ChangelogPresence!.Value, d.ReadmePresence!.Value),
             new PortMetrics(pt.Adaptability!.Value, pt.Installability!.Value, pt.Replaceability!.Value,
                             pt.HardcodedSecretsCount!.Value, pt.TotalChecks!.Value),
             cfg);

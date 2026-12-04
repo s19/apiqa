@@ -37,6 +37,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             latency = run_k6("latency", url, method, body)
             load = run_k6("load", url, method, body)
+            func = run_k6("func", url, method, body)
         except Exception as ex:
             self._json(502, {"error": str(ex)})
             return
@@ -46,6 +47,13 @@ class Handler(BaseHTTPRequestHandler):
             "ttfbMs": metric(latency, "http_req_waiting", "med"),
             "errorRate": metric(latency, "http_req_failed", "rate"),
             "rps": metric(load, "http_reqs", "rate"),
+            "func": {
+                "completeness": rate(load, "m_documented_status"),
+                "correctness": rate(load, "m_correct"),
+                "contractConformance": rate(load, "m_contract"),
+                "httpCompliance": combined_rate(load, func, "m_http_compliance"),
+                "idempotency": rate(func, "m_idempotency"),
+            },
         })
 
     def log_message(self, fmt, *args):
@@ -107,6 +115,35 @@ def run_k6(phase, url, method, body):
             raise RuntimeError(detail[-400:])
         with open(summary, encoding="utf-8") as handle:
             return json.load(handle)
+
+
+def samples(summary, name):
+    values = summary.get("metrics", {}).get(name, {})
+    if isinstance(values, dict) and "values" in values:
+        values = values["values"]
+    if not isinstance(values, dict):
+        return 0, 0
+    try:
+        return int(values.get("passes") or 0), int(values.get("fails") or 0)
+    except (TypeError, ValueError):
+        return 0, 0
+
+
+def ratio(passes, fails):
+    total = passes + fails
+    if total == 0:
+        return None
+    return passes / total
+
+
+def rate(summary, name):
+    return ratio(*samples(summary, name))
+
+
+def combined_rate(left, right, name):
+    left_passes, left_fails = samples(left, name)
+    right_passes, right_fails = samples(right, name)
+    return ratio(left_passes + right_passes, left_fails + right_fails)
 
 
 def metric(summary, name, key):

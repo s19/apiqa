@@ -92,7 +92,7 @@ export function buildHomeDemo(variant = 'pass') {
         thresholdIsDefault: true,
         verdict,
         lastRunAt: daysAgo(1),
-        trigger: 'pipeline'
+        trigger: 'automatically'
       },
       {
         id: 'demo-orders',
@@ -103,7 +103,7 @@ export function buildHomeDemo(variant = 'pass') {
         thresholdIsDefault: true,
         verdict: key === 'pass' ? 'PASS' : key === 'warn' ? 'WARN' : 'BLOCK',
         lastRunAt: daysAgo(2),
-        trigger: 'dashboard'
+        trigger: 'manually'
       },
       {
         id: 'demo-auth',
@@ -114,7 +114,7 @@ export function buildHomeDemo(variant = 'pass') {
         thresholdIsDefault: false,
         verdict: key === 'pass' ? 'PASS' : key === 'warn' ? 'WARN' : 'BLOCK',
         lastRunAt: daysAgo(3),
-        trigger: 'pipeline'
+        trigger: 'automatically'
       }
     ]
   };

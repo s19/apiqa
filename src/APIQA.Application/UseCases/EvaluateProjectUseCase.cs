@@ -33,6 +33,7 @@ public class EvaluateProjectUseCase
     private readonly ILoadTester _k6;
     private readonly ISourceAnalyzer _sources;
     private readonly IResponseLogRepository _logs;
+    private readonly IHostResourceProbe _hostProbe;
     private readonly AssessmentOptions _opt;
 
     public EvaluateProjectUseCase(
@@ -52,6 +53,7 @@ public class EvaluateProjectUseCase
         ILoadTester k6,
         ISourceAnalyzer sources,
         IResponseLogRepository logs,
+        IHostResourceProbe hostProbe,
         AssessmentOptions opt)
     {
         _projects = projects;
@@ -70,6 +72,7 @@ public class EvaluateProjectUseCase
         _k6 = k6;
         _sources = sources;
         _logs = logs;
+        _hostProbe = hostProbe;
         _opt = opt;
     }
 
@@ -131,11 +134,14 @@ public class EvaluateProjectUseCase
 
         var hasProjectGate = project.GateConfig is not null;
         var recommended = project.GateConfig?.PassThreshold ?? QualityGateConfig.DefaultPass;
-        var cpu = req.CpuUsage ?? _opt.AssumedCpuUsage;
-        var mem = req.MemoryUsage ?? _opt.AssumedMemoryUsage;
-        if (req.CpuUsage is null) { warnings.Add("scal.cpuUsage: нет замера стенда"); notMeasured.Add("scal.cpuUsage"); }
-        if (req.MemoryUsage is null) { warnings.Add("scal.memoryUsage: нет замера стенда"); notMeasured.Add("scal.memoryUsage"); }
-        notMeasured.AddRange(["port.adaptability", "port.installability", "doc.changelogPresence", "rel.mttr"]);
+        var sshSample = req.CpuUsage is null || req.MemoryUsage is null
+            ? await ReadSshResourcesAsync(project, warnings, ct)
+            : null;
+        var cpu = req.CpuUsage ?? sshSample?.Cpu ?? _opt.AssumedCpuUsage;
+        var mem = req.MemoryUsage ?? sshSample?.Memory ?? _opt.AssumedMemoryUsage;
+        if (req.CpuUsage is null && sshSample is null) { warnings.Add("scal.cpuUsage: нет замера стенда"); notMeasured.Add("scal.cpuUsage"); }
+        if (req.MemoryUsage is null && sshSample is null) { warnings.Add("scal.memoryUsage: нет замера стенда"); notMeasured.Add("scal.memoryUsage"); }
+        notMeasured.AddRange(["port.adaptability", "port.installability", "doc.changelogPresence", "doc.readmePresence", "rel.mttr"]);
 
         SourceToolsResult? sourceTools = null;
         if (req.Metrics is null && !string.IsNullOrWhiteSpace(project.SourceLocation))
@@ -145,6 +151,7 @@ public class EvaluateProjectUseCase
                 sourceTools = await _sources.AnalyzeAsync(project.SourceLocation, openApi, ct);
                 warnings.AddRange(sourceTools.Warnings);
                 notMeasured.Remove("doc.changelogPresence");
+                notMeasured.Remove("doc.readmePresence");
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -190,7 +197,7 @@ public class EvaluateProjectUseCase
                         _opt.LatencySamples, _opt.DefaultRequests, _opt.DefaultConcurrency, timeout.Token);
                     var sample = await _probe.ProbeAsync(ep.Method, ep.Url, creds.User, creds.Password, timeout.Token, creds.Bearer);
                     var bogus = await _probe.ProbeAsync("GET", ep.Url.TrimEnd('/') + "/__apiqa_missing", creds.User, creds.Password, timeout.Token, creds.Bearer);
-                    opt = BuildFromProbe(new LatencyReading(perf.P50Ms, perf.P95Ms, perf.TtfbMs, sample), bogus, spec, warnings, cpu, mem, measuredSec, perf.Rps, perf.ErrorRate, sourceTools);
+                    opt = BuildFromProbe(new LatencyReading(perf.P50Ms, perf.P95Ms, perf.TtfbMs, sample), bogus, spec, warnings, cpu, mem, measuredSec, perf.Rps, perf.ErrorRate, sourceTools, perf.Func);
                 }
                 last = await _assess.ExecuteAsync(ep.Id, opt, timeout.Token);
                 assessed.Add(ep);
@@ -402,7 +409,7 @@ public class EvaluateProjectUseCase
     };
 
     private static AssessmentOptionsRequest BuildFromProbe(
-        LatencyReading latency, ProbeSample missing, DiscoveredSpec? spec, List<string> warnings, double cpu, double mem, SecIn? sec, double rps, double errorRate, SourceToolsResult? source)
+        LatencyReading latency, ProbeSample missing, DiscoveredSpec? spec, List<string> warnings, double cpu, double mem, SecIn? sec, double rps, double errorRate, SourceToolsResult? source, K6Func? func = null)
     {
         var sample = latency.Sample;
         var ok = sample.Success ? 1.0 : 0.0;
@@ -410,12 +417,14 @@ public class EvaluateProjectUseCase
         var httpOk = missing.StatusCode is 404 or 405 or 401 or 403 ? 1.0 : 0.0;
         var json = string.Equals(sample.ContentType, "application/json", StringComparison.OrdinalIgnoreCase) ? 1.0 : ok;
         warnings.Add("perf: p50, p95, TTFB и RPS измерены k6");
+        if (func is { Completeness: not null } or { Correctness: not null } or { ContractConformance: not null } or { HttpCompliance: not null } or { Idempotency: not null })
+            warnings.Add("func: полнота, правильность, контракт, HTTP и идемпотентность измерены k6");
         warnings.Add("scal.throughputScaling: одиночный зонд, линейность не измерена");
         if (source is null)
             warnings.Add("port.*: репозиторий целевого API недоступен при проверке с дашборда");
-        var doc = spec?.Documentation ?? new DocIn(0, 0, 0, 0);
+        var doc = spec?.Documentation ?? new DocIn(0, 0, 0, 0, 0);
         if (source is not null)
-            doc = doc with { ChangelogPresence = source.Changelog };
+            doc = doc with { ChangelogPresence = source.Changelog, ReadmePresence = source.Readme };
         var compliance = source is { SpectralRan: true } ? source.OpenApiCompliance : 1;
         var backward = source is { OasdiffRan: true } ? source.BackwardCompatibility : 1;
         var secrets = source is { SemgrepRan: true } ? source.SecretCount : 0;
@@ -424,7 +433,12 @@ public class EvaluateProjectUseCase
             new PerfIn(err, latency.P95Ms, latency.P50Ms, rps, latency.TtfbMs),
             new RelIn(ok, err, httpOk, ok, 0),
             new ScalIn(1, 0, cpu, mem),
-            new FuncIn(ok, ok, json, httpOk, ok),
+            new FuncIn(
+                func?.Completeness ?? ok,
+                func?.Correctness ?? ok,
+                func?.ContractConformance ?? json,
+                func?.HttpCompliance ?? httpOk,
+                func?.Idempotency ?? ok),
             sec ?? new SecIn(0, 0, 0, 0, false, false, false),
             new CompIn(json, backward, compliance, httpOk),
             doc,
@@ -463,6 +477,78 @@ public class EvaluateProjectUseCase
         if (Uri.TryCreate(raw, UriKind.Absolute, out var uri))
             return uri.Host;
         throw new ValidationException("укажите projectId, projectName или baseUrl");
+    }
+
+    private async Task<(double Cpu, double Memory)?> ReadSshResourcesAsync(Project project, List<string> warnings, CancellationToken ct)
+    {
+        var user = project.SshUsername?.Trim();
+        var password = _secrets.Unprotect(project.SshPasswordProtected);
+        var hasUser = !string.IsNullOrWhiteSpace(user);
+        var hasPassword = !string.IsNullOrWhiteSpace(password);
+        if (!hasUser && !hasPassword) return null;
+        if (!hasUser || !hasPassword)
+        {
+            warnings.Add("SSH: для замера нужны и учётная запись, и пароль");
+            return null;
+        }
+
+        if (!TryParseSshHost(First(project.SshHost, HostOf(project.BaseUrl)), out var host, out var port))
+        {
+            warnings.Add("SSH: укажите сервер для замера CPU и памяти");
+            return null;
+        }
+        if (HostGuard.IsBlocked(host))
+        {
+            warnings.Add($"SSH: хост {host} заблокирован");
+            return null;
+        }
+        var allow = _opt.AllowedHosts ?? [];
+        if (allow.Length > 0 && !allow.Any(h => string.Equals(h, host, StringComparison.OrdinalIgnoreCase)))
+        {
+            warnings.Add($"SSH: хост {host} не в Assessment:AllowedHosts");
+            return null;
+        }
+
+        try
+        {
+            var sample = await _hostProbe.MeasureAsync(
+                host, port, user!, password, project.SshLinuxCommand, project.SshWindowsCommand, ct);
+            warnings.Add($"scal.cpuUsage/memoryUsage: SSH {host}:{port}");
+            return sample;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            warnings.Add("SSH: " + ex.Message);
+            return null;
+        }
+    }
+
+    private static string? HostOf(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : null;
+
+    private static bool TryParseSshHost(string? raw, out string host, out int port)
+    {
+        host = "";
+        port = 22;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        var text = raw.Trim();
+        if (text.Contains("://", StringComparison.Ordinal))
+        {
+            if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || string.IsNullOrWhiteSpace(uri.Host))
+                return false;
+            host = uri.Host;
+            if (uri.Port > 0) port = uri.Port;
+            return true;
+        }
+        var colon = text.LastIndexOf(':');
+        if (colon > 0 && int.TryParse(text[(colon + 1)..], out var parsed) && parsed is > 0 and <= 65535)
+        {
+            host = text[..colon];
+            port = parsed;
+        }
+        else
+            host = text;
+        return !string.IsNullOrWhiteSpace(host) && !host.Contains(' ');
     }
 
     private static string? First(string? a, string? b) =>

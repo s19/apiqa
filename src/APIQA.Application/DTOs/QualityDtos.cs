@@ -9,7 +9,7 @@ public record FuncIn(double? Completeness, double? Correctness, double? Contract
 public record SecIn(int? CountHigh, int? CountMedium, int? CountLow, int? CountInfo,
                     bool? AuthEnforcementFailed, bool? TlsDisabled, bool? SensitiveDataExposed);
 public record CompIn(double? Interoperability, double? BackwardCompatibility, double? OpenApiCompliance, double? ContentNegotiation);
-public record DocIn(double? OpenApiCoverage, double? SchemaCompleteness, double? ErrorCodesCoverage, double? ChangelogPresence);
+public record DocIn(double? OpenApiCoverage, double? SchemaCompleteness, double? ErrorCodesCoverage, double? ChangelogPresence, double? ReadmePresence);
 public record PortIn(double? Adaptability, double? Installability, double? Replaceability, int? HardcodedSecretsCount, int? TotalChecks);
 
 public record AssessmentMetrics(
@@ -57,7 +57,7 @@ public record EvaluateProjectRequest(
     double? CpuUsage = null,
     double? MemoryUsage = null,
     string? BearerToken = null,
-    string? Trigger = "dashboard",
+    string? Trigger = "manually",
     string? LoginPath = null);
 
 public record PipelineEvaluateRequest(

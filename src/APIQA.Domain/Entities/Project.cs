@@ -12,6 +12,15 @@ public class Project
     public string BaseUrl { get; set; } = "";
     public string OpenApiUrl { get; set; } = "";
     public string SourceLocation { get; set; } = "";
+    public string SshHost { get; set; } = "";
+    public string SshUsername { get; set; } = "";
+    public string SshPasswordProtected { get; set; } = "";
+    public string SshLinuxCommand { get; set; } = "";
+    public string SshWindowsCommand { get; set; } = "";
+    public string TargetServer { get; set; } = "";
+    public string ServerMemory { get; set; } = "";
+    public string ServerRam { get; set; } = "";
+    public string ServerOs { get; set; } = "";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public Guid? QualityScoreId { get; set; }

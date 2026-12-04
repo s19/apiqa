@@ -37,6 +37,7 @@ export const projectsApi = {
   get: (id) => api.get(`/api/projects/${id}`),
   create: (body) => api.post('/api/projects', body),
   update: (id, body) => api.put(`/api/projects/${id}`, body),
+  updateSshCommands: (id, body) => api.put(`/api/projects/${id}/ssh-commands`, body),
   remove: (id) => api.delete(`/api/projects/${id}`),
   quality: (id) => api.get(`/api/projects/${id}/quality`),
   getGate: (id) => api.get(`/api/projects/${id}/gate-config`),

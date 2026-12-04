@@ -81,6 +81,7 @@ def analyze(source, token, open_api_url):
             "oasdiff": diff,
             "semgrep": secrets,
             "changelog": 1 if has_changelog(repo) else 0,
+            "readme": 1 if has_readme(repo) else 0,
             "warnings": warnings,
         }
     finally:
@@ -241,12 +242,20 @@ def count_files(root):
     return max(1, total)
 
 
-def has_changelog(root):
-    for name in ("CHANGELOG.md", "CHANGELOG", "CHANGES.md", "HISTORY.md"):
+def has_named_file(root, names):
+    for name in names:
         path = os.path.join(root, name)
         if os.path.isfile(path) and os.path.getsize(path) > 0:
             return True
     return False
+
+
+def has_changelog(root):
+    return has_named_file(root, ("CHANGELOG.md", "CHANGELOG", "CHANGES.md", "HISTORY.md"))
+
+
+def has_readme(root):
+    return has_named_file(root, ("README.md", "README", "readme.md"))
 
 
 def run(args, timeout, check=True):

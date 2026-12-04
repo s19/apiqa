@@ -92,6 +92,15 @@ public static class SchemaPatch
             );
             ALTER TABLE projects ADD COLUMN IF NOT EXISTS quality_threshold_id uuid REFERENCES quality_threshold_profiles(id) ON DELETE SET NULL;
             ALTER TABLE projects ADD COLUMN IF NOT EXISTS source_location varchar(1024);
+            ALTER TABLE projects ADD COLUMN IF NOT EXISTS ssh_host varchar(255) NOT NULL DEFAULT '';
+            ALTER TABLE projects ADD COLUMN IF NOT EXISTS ssh_username varchar(255) NOT NULL DEFAULT '';
+            ALTER TABLE projects ADD COLUMN IF NOT EXISTS ssh_password_protected text NOT NULL DEFAULT '';
+            ALTER TABLE projects ADD COLUMN IF NOT EXISTS ssh_linux_command text NOT NULL DEFAULT '';
+            ALTER TABLE projects ADD COLUMN IF NOT EXISTS ssh_windows_command text NOT NULL DEFAULT '';
+            ALTER TABLE projects ADD COLUMN IF NOT EXISTS target_server varchar(255) NOT NULL DEFAULT '';
+            ALTER TABLE projects ADD COLUMN IF NOT EXISTS server_memory varchar(255) NOT NULL DEFAULT '';
+            ALTER TABLE projects ADD COLUMN IF NOT EXISTS server_ram varchar(255) NOT NULL DEFAULT '';
+            ALTER TABLE projects ADD COLUMN IF NOT EXISTS server_os varchar(255) NOT NULL DEFAULT '';
             UPDATE projects SET source_location = '' WHERE source_location IS NULL;
             ALTER TABLE projects ALTER COLUMN source_location SET DEFAULT '';
 
