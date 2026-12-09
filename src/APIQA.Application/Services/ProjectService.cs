@@ -14,19 +14,22 @@ public class ProjectService
     private readonly IQualityResultRepository _results;
     private readonly IUnitOfWork _uow;
     private readonly IMapper _mapper;
+    private readonly ISecretProtector _secrets;
 
     public ProjectService(
         IProjectRepository projects,
         IApiEndpointRepository endpoints,
         IQualityResultRepository results,
         IUnitOfWork uow,
-        IMapper mapper)
+        IMapper mapper,
+        ISecretProtector secrets)
     {
         _projects = projects;
         _endpoints = endpoints;
         _results = results;
         _uow = uow;
         _mapper = mapper;
+        _secrets = secrets;
     }
 
     public async Task<IReadOnlyList<ProjectDto>> ListAsync(CancellationToken ct = default)
@@ -57,6 +60,10 @@ public class ProjectService
         if (req.ServerMemory is not null) p.ServerMemory = req.ServerMemory.Trim();
         if (req.ServerRam is not null) p.ServerRam = req.ServerRam.Trim();
         if (req.ServerOs is not null) p.ServerOs = req.ServerOs.Trim();
+        if (req.TestIin is not null) p.TestIin = req.TestIin.Trim();
+        if (req.SshHost is not null) p.SshHost = req.SshHost.Trim();
+        if (req.SshUsername is not null) p.SshUsername = req.SshUsername.Trim();
+        if (!string.IsNullOrEmpty(req.SshPassword)) p.SshPasswordProtected = _secrets.Protect(req.SshPassword);
         _projects.Update(p);
         await _uow.SaveChangesAsync(ct);
         return _mapper.Map<ProjectDto>(p);

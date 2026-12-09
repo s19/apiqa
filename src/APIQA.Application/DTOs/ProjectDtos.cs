@@ -21,6 +21,10 @@ public record ProjectDto(
     string? ServerMemory,
     string? ServerRam,
     string? ServerOs,
+    string? TestIin,
+    string? SshHost,
+    string? SshUsername,
+    bool HasSshPassword,
     DateTime CreatedAt,
     DateTime UpdatedAt);
 
@@ -40,7 +44,8 @@ public record CreateProjectRequest(
     string? TargetServer = null,
     string? ServerMemory = null,
     string? ServerRam = null,
-    string? ServerOs = null);
+    string? ServerOs = null,
+    string? TestIin = null);
 public record UpdateProjectRequest(
     string? Name,
     string? Description,
@@ -52,7 +57,11 @@ public record UpdateProjectRequest(
     string? TargetServer = null,
     string? ServerMemory = null,
     string? ServerRam = null,
-    string? ServerOs = null);
+    string? ServerOs = null,
+    string? TestIin = null,
+    string? SshHost = null,
+    string? SshUsername = null,
+    string? SshPassword = null);
 
 public record SshCommandsRequest(string? LinuxCommand, string? WindowsCommand);
 

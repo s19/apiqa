@@ -28,9 +28,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/analyze":
             self.send_error(404)
             return
-        length = int(self.headers.get("Content-Length", "0"))
         try:
-            body = json.loads(self.rfile.read(length) or b"{}")
+            body = json.loads(self._read_body() or b"{}")
         except json.JSONDecodeError:
             self._json(400, {"error": "некорректный JSON"})
             return
@@ -45,6 +44,28 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         return
+
+    def _read_body(self):
+        length = self.headers.get("Content-Length")
+        if length is not None:
+            return self.rfile.read(int(length))
+        if "chunked" not in (self.headers.get("Transfer-Encoding") or "").lower():
+            return b""
+        parts = []
+        while True:
+            line = self.rfile.readline()
+            if not line:
+                break
+            size = int(line.split(b";", 1)[0].strip() or b"0", 16)
+            if size == 0:
+                while True:
+                    trailer = self.rfile.readline()
+                    if trailer in (b"\r\n", b"\n", b""):
+                        break
+                break
+            parts.append(self.rfile.read(size))
+            self.rfile.readline()
+        return b"".join(parts)
 
     def _json(self, status, payload):
         raw = json.dumps(payload, ensure_ascii=False).encode()
@@ -243,8 +264,15 @@ def count_files(root):
 
 
 def has_named_file(root, names):
-    for name in names:
-        path = os.path.join(root, name)
+    wanted = {name.lower() for name in names}
+    try:
+        entries = os.listdir(root)
+    except OSError:
+        return False
+    for entry in entries:
+        if entry.lower() not in wanted:
+            continue
+        path = os.path.join(root, entry)
         if os.path.isfile(path) and os.path.getsize(path) > 0:
             return True
     return False

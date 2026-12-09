@@ -107,7 +107,18 @@ def doc_from_openapi(spec, repo):
         if any(str(c).startswith(("4", "5")) or str(c) == "default" for c in responses):
             with_errors += 1
     def present(*names):
-        return 1.0 if any(os.path.isfile(os.path.join(repo, name)) and os.path.getsize(os.path.join(repo, name)) > 0 for name in names) else 0.0
+        wanted = {name.lower() for name in names}
+        try:
+            entries = os.listdir(repo)
+        except OSError:
+            return 0.0
+        for entry in entries:
+            if entry.lower() not in wanted:
+                continue
+            path = os.path.join(repo, entry)
+            if os.path.isfile(path) and os.path.getsize(path) > 0:
+                return 1.0
+        return 0.0
 
     return {
         "openApiCoverage": round(described / n, 4),

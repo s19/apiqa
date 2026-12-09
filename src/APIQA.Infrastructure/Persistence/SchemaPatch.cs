@@ -101,6 +101,7 @@ public static class SchemaPatch
             ALTER TABLE projects ADD COLUMN IF NOT EXISTS server_memory varchar(255) NOT NULL DEFAULT '';
             ALTER TABLE projects ADD COLUMN IF NOT EXISTS server_ram varchar(255) NOT NULL DEFAULT '';
             ALTER TABLE projects ADD COLUMN IF NOT EXISTS server_os varchar(255) NOT NULL DEFAULT '';
+            ALTER TABLE projects ADD COLUMN IF NOT EXISTS test_iin varchar(32) NOT NULL DEFAULT '';
             UPDATE projects SET source_location = '' WHERE source_location IS NULL;
             ALTER TABLE projects ALTER COLUMN source_location SET DEFAULT '';
 

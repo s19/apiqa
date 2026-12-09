@@ -72,6 +72,11 @@ export default function ProjectDetail() {
   const [serverMemory, setServerMemory] = useState('');
   const [serverRam, setServerRam] = useState('');
   const [serverOs, setServerOs] = useState('');
+  const [testIin, setTestIin] = useState('');
+  const [sshHost, setSshHost] = useState('');
+  const [sshUsername, setSshUsername] = useState('');
+  const [sshPassword, setSshPassword] = useState('');
+  const [hasSshPassword, setHasSshPassword] = useState(false);
   const [sshLinux, setSshLinux] = useState('');
   const [sshWindows, setSshWindows] = useState('');
   const [auth, setAuth] = useState({ username: '', password: '', staticToken: '', loginPath: '' });
@@ -108,6 +113,11 @@ export default function ProjectDetail() {
     setServerMemory(p.serverMemory || '');
     setServerRam(p.serverRam || '');
     setServerOs(p.serverOs || '');
+    setTestIin(p.testIin || '');
+    setSshHost(p.sshHost || '');
+    setSshUsername(p.sshUsername || '');
+    setHasSshPassword(!!p.hasSshPassword);
+    setSshPassword('');
     setSshLinux(p.sshLinuxCommand || '');
     setSshWindows(p.sshWindowsCommand || '');
     setScan((s) => ({ ...s, openApiUrl: p.openApiUrl || s.openApiUrl, baseUrl: p.baseUrl || s.baseUrl }));
@@ -224,12 +234,14 @@ export default function ProjectDetail() {
               targetServer,
               serverMemory,
               serverRam,
-              serverOs
+              serverOs,
+              testIin
             });
             setTargetServer(data.targetServer || '');
             setServerMemory(data.serverMemory || '');
             setServerRam(data.serverRam || '');
             setServerOs(data.serverOs || '');
+            setTestIin(data.testIin || '');
             setNotice(t('projects.serverSaved'));
           } catch (err) {
             showError(err);
@@ -244,10 +256,48 @@ export default function ProjectDetail() {
             <input className="input" placeholder={t('projects.serverOs')} value={serverOs} onChange={(e) => setServerOs(e.target.value)} />
             <input className="input" placeholder={t('projects.serverMemory')} value={serverMemory} onChange={(e) => setServerMemory(e.target.value)} />
             <input className="input" placeholder={t('projects.serverRam')} value={serverRam} onChange={(e) => setServerRam(e.target.value)} />
+            <input className="input" placeholder={t('projects.testIin')} value={testIin} onChange={(e) => setTestIin(e.target.value)} inputMode="numeric" autoComplete="off" maxLength={32} />
           </div>
           {canWrite && <button className="btn-primary" disabled={scanning}>{t('projects.serverSave')}</button>}
         </fieldset>
       </form>
+
+      {canWrite && (
+        <form
+          className="card p-4 space-y-3"
+          autoComplete="off"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (scanning) return;
+            clearError(); setNotice(null);
+            try {
+              const { data } = await projectsApi.update(id, {
+                sshHost,
+                sshUsername,
+                ...(sshPassword ? { sshPassword } : {})
+              });
+              setSshHost(data.sshHost || '');
+              setSshUsername(data.sshUsername || '');
+              setHasSshPassword(!!data.hasSshPassword);
+              setSshPassword('');
+              setNotice(t('projects.sshSaved'));
+            } catch (err) {
+              showError(err);
+            }
+          }}
+        >
+          <fieldset disabled={scanning} className="space-y-3 border-0 p-0 m-0 min-w-0">
+            <legend className="text-sm font-medium text-navy-900">{t('projects.sshTitle')}</legend>
+            <p className="text-xs text-slate-500">{t('projects.sshNote')}</p>
+            <div className="grid gap-3 md:grid-cols-3">
+              <input className="input" autoComplete="off" placeholder={t('projects.sshHost')} value={sshHost} onChange={(e) => setSshHost(e.target.value)} />
+              <input className="input" autoComplete="off" placeholder={t('projects.sshUser')} value={sshUsername} onChange={(e) => setSshUsername(e.target.value)} />
+              <input className="input" autoComplete="new-password" type="password" placeholder={hasSshPassword ? t('projects.secretKept') : t('projects.sshPassword')} value={sshPassword} onChange={(e) => setSshPassword(e.target.value)} />
+            </div>
+            <button className="btn-primary" disabled={scanning}>{t('projects.saveAuth')}</button>
+          </fieldset>
+        </form>
+      )}
 
       {canWrite && (
         <form

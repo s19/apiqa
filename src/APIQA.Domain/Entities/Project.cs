@@ -21,6 +21,7 @@ public class Project
     public string ServerMemory { get; set; } = "";
     public string ServerRam { get; set; } = "";
     public string ServerOs { get; set; } = "";
+    public string TestIin { get; set; } = "";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public Guid? QualityScoreId { get; set; }

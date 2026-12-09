@@ -25,7 +25,11 @@ public class MappingProfile : Profile
             .ForCtorParam("TargetServer", o => o.MapFrom(p => string.IsNullOrWhiteSpace(p.TargetServer) ? null : p.TargetServer))
             .ForCtorParam("ServerMemory", o => o.MapFrom(p => string.IsNullOrWhiteSpace(p.ServerMemory) ? null : p.ServerMemory))
             .ForCtorParam("ServerRam", o => o.MapFrom(p => string.IsNullOrWhiteSpace(p.ServerRam) ? null : p.ServerRam))
-            .ForCtorParam("ServerOs", o => o.MapFrom(p => string.IsNullOrWhiteSpace(p.ServerOs) ? null : p.ServerOs));
+            .ForCtorParam("ServerOs", o => o.MapFrom(p => string.IsNullOrWhiteSpace(p.ServerOs) ? null : p.ServerOs))
+            .ForCtorParam("TestIin", o => o.MapFrom(p => string.IsNullOrWhiteSpace(p.TestIin) ? null : p.TestIin))
+            .ForCtorParam("SshHost", o => o.MapFrom(p => string.IsNullOrWhiteSpace(p.SshHost) ? null : p.SshHost))
+            .ForCtorParam("SshUsername", o => o.MapFrom(p => string.IsNullOrWhiteSpace(p.SshUsername) ? null : p.SshUsername))
+            .ForCtorParam("HasSshPassword", o => o.MapFrom(p => !string.IsNullOrEmpty(p.SshPasswordProtected)));
 
         CreateMap<ApiEndpoint, ApiEndpointDto>()
             .ForCtorParam("EffectiveUrl", o => o.MapFrom(e => e.Url));

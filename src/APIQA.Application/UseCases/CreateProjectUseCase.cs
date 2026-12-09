@@ -45,6 +45,7 @@ public class CreateProjectUseCase
             ServerMemory = req.ServerMemory?.Trim() ?? "",
             ServerRam = req.ServerRam?.Trim() ?? "",
             ServerOs = req.ServerOs?.Trim() ?? "",
+            TestIin = req.TestIin?.Trim() ?? "",
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
         };

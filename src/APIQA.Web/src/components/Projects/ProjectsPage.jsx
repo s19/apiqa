@@ -36,6 +36,7 @@ export default function ProjectsPage() {
   const [serverMemory, setServerMemory] = useState('');
   const [serverRam, setServerRam] = useState('');
   const [serverOs, setServerOs] = useState('');
+  const [testIin, setTestIin] = useState('');
   const [sshHost, setSshHost] = useState('');
   const [sshUsername, setSshUsername] = useState('');
   const [sshPassword, setSshPassword] = useState('');
@@ -100,10 +101,11 @@ export default function ProjectsPage() {
         targetServer: targetServer || null,
         serverMemory: serverMemory || null,
         serverRam: serverRam || null,
-        serverOs: serverOs || null
+        serverOs: serverOs || null,
+        testIin: testIin || null
       });
       setName(''); setDescription(''); setEnvironment(''); setBaseUrl(''); setOpenApiUrl(''); setSourceLocation(''); setPassThreshold('');
-      setTargetServer(''); setServerMemory(''); setServerRam(''); setServerOs('');
+      setTargetServer(''); setServerMemory(''); setServerRam(''); setServerOs(''); setTestIin('');
       setSshHost(''); setSshUsername(''); setSshPassword('');
       await reload();
       if (data?.id) selectProject(data.id);
@@ -135,6 +137,7 @@ export default function ProjectsPage() {
               <input placeholder={t('projects.serverOs')} className="input" value={serverOs} onChange={(e) => setServerOs(e.target.value)} />
               <input placeholder={t('projects.serverMemory')} className="input" value={serverMemory} onChange={(e) => setServerMemory(e.target.value)} />
               <input placeholder={t('projects.serverRam')} className="input" value={serverRam} onChange={(e) => setServerRam(e.target.value)} />
+              <input placeholder={t('projects.testIin')} className="input" value={testIin} onChange={(e) => setTestIin(e.target.value)} inputMode="numeric" autoComplete="off" maxLength={32} />
             </div>
           </fieldset>
           <fieldset className="md:col-span-3 rounded-lg border border-slate-200 p-3">

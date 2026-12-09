@@ -46,6 +46,7 @@ public class APIQADbContext : DbContext
             e.Property(x => x.ServerMemory).HasColumnName("server_memory").HasMaxLength(255);
             e.Property(x => x.ServerRam).HasColumnName("server_ram").HasMaxLength(255);
             e.Property(x => x.ServerOs).HasColumnName("server_os").HasMaxLength(255);
+            e.Property(x => x.TestIin).HasColumnName("test_iin").HasMaxLength(32);
             e.Property(x => x.CreatedAt).HasColumnName("created_at");
             e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
             e.HasMany(x => x.ApiEndpoints).WithOne(x => x.Project).HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
