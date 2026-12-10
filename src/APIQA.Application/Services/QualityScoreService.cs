@@ -7,8 +7,7 @@ namespace APIQA.Application.Services;
 
 /// <summary>
 /// Расчёт Quality Score по ISO 25010 / ISO 25023 (ТЗ §2.3).
-/// Q = 0.3000·Perf + 0.2500·Rel + 0.1500·Scal + 0.1000·Func
-///   + 0.0700·Sec  + 0.0700·Comp + 0.0300·Doc  + 0.0300·Port
+/// Веса характеристик берутся из настройки проекта: внешняя или внутренняя сеть.
 /// </summary>
 public class QualityScoreService : IQualityScoreService
 {

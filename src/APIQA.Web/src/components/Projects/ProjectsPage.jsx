@@ -6,6 +6,7 @@ import { fmt } from '../../lib/quality';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useQualityContext } from '../../hooks/useQualityContext';
 import PageHeader from '../shell/PageHeader';
+import MenuSelect from '../shell/MenuSelect';
 
 const dayStart = (value) => {
   const [year, month, day] = value.split('-').map(Number);
@@ -121,11 +122,16 @@ export default function ProjectsPage() {
         <form onSubmit={handleCreate} className="card p-4 grid md:grid-cols-3 gap-3">
           <input required placeholder={t('projects.name')} className="input" value={name} onChange={(e) => setName(e.target.value)} />
           <input placeholder={t('projects.description')} className="input" value={description} onChange={(e) => setDescription(e.target.value)} />
-          <select className="input" value={environment} onChange={(e) => setEnvironment(e.target.value)}>
-            <option value="">{t('projects.environment')}</option>
-            <option value="internal">{t('projects.envInternal')}</option>
-            <option value="external">{t('projects.envExternal')}</option>
-          </select>
+          <MenuSelect
+            ariaLabel={t('projects.environment')}
+            value={environment}
+            onChange={setEnvironment}
+            options={[
+              { value: '', label: t('projects.environment') },
+              { value: 'internal', label: t('projects.envInternal') },
+              { value: 'external', label: t('projects.envExternal') }
+            ]}
+          />
           <input placeholder={t('projects.baseUrl')} className="input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
           <input placeholder={t('projects.openApi')} className="input" value={openApiUrl} onChange={(e) => setOpenApiUrl(e.target.value)} />
           <input placeholder={t('projects.source')} className="input md:col-span-3" value={sourceLocation} onChange={(e) => setSourceLocation(e.target.value)} />
@@ -151,12 +157,16 @@ export default function ProjectsPage() {
           </fieldset>
           <label className="text-xs text-navy-900 font-medium">
             {t('projects.gatePick')}
-            <select className="input mt-1" value={passThreshold} onChange={(e) => setPassThreshold(e.target.value)}>
-              <option value="">{t('projects.gateNone')}</option>
-              {thresholds.map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
-              ))}
-            </select>
+            <MenuSelect
+              className="mt-1"
+              ariaLabel={t('projects.gatePick')}
+              value={passThreshold}
+              onChange={setPassThreshold}
+              options={[
+                { value: '', label: t('projects.gateNone') },
+                ...thresholds.map((item) => ({ value: item.id, label: item.name }))
+              ]}
+            />
           </label>
           <button className="btn-primary">{t('projects.create')}</button>
         </form>
@@ -177,18 +187,30 @@ export default function ProjectsPage() {
           </label>
           <label className="text-xs text-navy-900 font-medium">
             {t('projects.filterAuthor')}
-            <select className="input mt-1" value={author} onChange={(e) => setAuthor(e.target.value)}>
-              <option value="">{t('projects.filterAll')}</option>
-              {[...new Set(items.map(authorName).filter(Boolean))].sort((a, b) => a.localeCompare(b)).map((value) => <option key={value} value={value}>{value}</option>)}
-            </select>
+            <MenuSelect
+              className="mt-1"
+              ariaLabel={t('projects.filterAuthor')}
+              value={author}
+              onChange={setAuthor}
+              options={[
+                { value: '', label: t('projects.filterAll') },
+                ...[...new Set(items.map(authorName).filter(Boolean))].sort((a, b) => a.localeCompare(b)).map((value) => ({ value, label: value }))
+              ]}
+            />
           </label>
           <label className="text-xs text-navy-900 font-medium">
             {t('projects.environment')}
-            <select className="input mt-1" value={environmentFilter} onChange={(e) => setEnvironmentFilter(e.target.value)}>
-              <option value="">{t('projects.filterAll')}</option>
-              <option value="internal">{t('projects.envInternal')}</option>
-              <option value="external">{t('projects.envExternal')}</option>
-            </select>
+            <MenuSelect
+              className="mt-1"
+              ariaLabel={t('projects.environment')}
+              value={environmentFilter}
+              onChange={setEnvironmentFilter}
+              options={[
+                { value: '', label: t('projects.filterAll') },
+                { value: 'internal', label: t('projects.envInternal') },
+                { value: 'external', label: t('projects.envExternal') }
+              ]}
+            />
           </label>
         </div>
         {loading ? (

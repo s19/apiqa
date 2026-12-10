@@ -55,14 +55,14 @@ public static class SchemaPatch
             ALTER TABLE assessment_runs ADD COLUMN IF NOT EXISTS started_by varchar(255);
             UPDATE assessment_runs SET started_by = 'operator1' WHERE started_by IS NULL;
 
-            ALTER TABLE quality_gate_configs ADD COLUMN IF NOT EXISTS weight_perf double precision NOT NULL DEFAULT 0.30;
-            ALTER TABLE quality_gate_configs ADD COLUMN IF NOT EXISTS weight_rel double precision NOT NULL DEFAULT 0.25;
-            ALTER TABLE quality_gate_configs ADD COLUMN IF NOT EXISTS weight_scal double precision NOT NULL DEFAULT 0.15;
-            ALTER TABLE quality_gate_configs ADD COLUMN IF NOT EXISTS weight_func double precision NOT NULL DEFAULT 0.10;
-            ALTER TABLE quality_gate_configs ADD COLUMN IF NOT EXISTS weight_sec double precision NOT NULL DEFAULT 0.07;
-            ALTER TABLE quality_gate_configs ADD COLUMN IF NOT EXISTS weight_comp double precision NOT NULL DEFAULT 0.07;
-            ALTER TABLE quality_gate_configs ADD COLUMN IF NOT EXISTS weight_doc double precision NOT NULL DEFAULT 0.03;
-            ALTER TABLE quality_gate_configs ADD COLUMN IF NOT EXISTS weight_port double precision NOT NULL DEFAULT 0.03;
+            ALTER TABLE quality_gate_configs ADD COLUMN IF NOT EXISTS weight_perf double precision NOT NULL DEFAULT 0.12;
+            ALTER TABLE quality_gate_configs ADD COLUMN IF NOT EXISTS weight_rel double precision NOT NULL DEFAULT 0.24;
+            ALTER TABLE quality_gate_configs ADD COLUMN IF NOT EXISTS weight_scal double precision NOT NULL DEFAULT 0.09;
+            ALTER TABLE quality_gate_configs ADD COLUMN IF NOT EXISTS weight_func double precision NOT NULL DEFAULT 0.17;
+            ALTER TABLE quality_gate_configs ADD COLUMN IF NOT EXISTS weight_sec double precision NOT NULL DEFAULT 0.25;
+            ALTER TABLE quality_gate_configs ADD COLUMN IF NOT EXISTS weight_comp double precision NOT NULL DEFAULT 0.05;
+            ALTER TABLE quality_gate_configs ADD COLUMN IF NOT EXISTS weight_doc double precision NOT NULL DEFAULT 0.04;
+            ALTER TABLE quality_gate_configs ADD COLUMN IF NOT EXISTS weight_port double precision NOT NULL DEFAULT 0.04;
 
             CREATE TABLE IF NOT EXISTS quality_score_profiles (
                 id uuid PRIMARY KEY,

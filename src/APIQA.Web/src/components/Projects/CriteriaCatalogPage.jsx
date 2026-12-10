@@ -6,6 +6,7 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { useCriteriaVisibility } from '../../i18n/CriteriaVisibilityContext';
 import { useQualityContext } from '../../hooks/useQualityContext';
 import PageHeader from '../shell/PageHeader';
+import MenuSelect from '../shell/MenuSelect';
 
 const blankWeights = (criteria) => Object.fromEntries(
   criteria.map((c) => [c.key, Math.round(c.weight * 100)])
@@ -229,25 +230,24 @@ export default function CriteriaCatalogPage() {
             <thead className="bg-slate-50 text-slate-500">
               <tr>
                 <th className="text-left font-medium px-4 py-3">{t('projects.name')}</th>
-                <th className="text-left font-medium px-4 py-3">{t('projects.scoreAssign')}</th>
+                <th className="assign-col text-left font-medium px-4 py-3">{t('projects.scoreAssign')}</th>
               </tr>
             </thead>
             <tbody>
               {projects.map((project) => (
                 <tr key={project.id} className="border-t border-slate-100">
                   <td className="px-4 py-3 font-medium text-navy-900">{project.name}</td>
-                  <td className="px-4 py-3">
-                    <select
-                      className="input max-w-xs"
+                  <td className="assign-col px-4 py-3">
+                    <MenuSelect
+                      ariaLabel={t('projects.scoreAssign')}
                       disabled={!canWrite || project.runStatus === 'queued' || project.runStatus === 'running'}
                       value={project.qualityScoreId || ''}
-                      onChange={(e) => handleAssign(project.id, e.target.value)}
-                    >
-                      <option value="">{t('projects.scoreNone')}</option>
-                      {scores.map((score) => (
-                        <option key={score.id} value={score.id}>{score.name}</option>
-                      ))}
-                    </select>
+                      onChange={(value) => handleAssign(project.id, value)}
+                      options={[
+                        { value: '', label: t('projects.scoreNone') },
+                        ...scores.map((score) => ({ value: score.id, label: score.name }))
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}

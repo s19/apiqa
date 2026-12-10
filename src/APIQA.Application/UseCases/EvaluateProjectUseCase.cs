@@ -133,7 +133,8 @@ public class EvaluateProjectUseCase
             throw new ValidationException("нет API для проверки: укажите OpenAPI URL или добавьте эндпоинты");
 
         var hasProjectGate = project.GateConfig is not null;
-        var recommended = project.GateConfig?.PassThreshold ?? QualityGateConfig.DefaultPass;
+        var activeGate = project.GateConfig ?? QualityGateConfig.UnsavedFor(project.Environment);
+        var recommended = activeGate.PassThreshold;
         var sshSample = req.CpuUsage is null || req.MemoryUsage is null
             ? await ReadSshResourcesAsync(project, warnings, ct)
             : null;
@@ -210,19 +211,32 @@ public class EvaluateProjectUseCase
 
         var scores = new List<double>();
         double sec = 100;
+        double sumPerf = 0, sumRel = 0, sumScal = 0, sumFunc = 0, sumSec = 0, sumComp = 0, sumDoc = 0, sumPort = 0;
         foreach (var ep in assessed)
         {
             var latest = await _results.GetLatestAsync(ep.Id, ct);
             if (latest is null) continue;
             scores.Add((double)latest.OverallScore);
             sec = Math.Min(sec, (double)latest.SecurityScore);
+            sumPerf += (double)latest.PerformanceScore;
+            sumRel += (double)latest.ReliabilityScore;
+            sumScal += (double)latest.ScalabilityScore;
+            sumFunc += (double)latest.FunctionalityScore;
+            sumSec += (double)latest.SecurityScore;
+            sumComp += (double)latest.CompatibilityScore;
+            sumDoc += (double)latest.DocumentationScore;
+            sumPort += (double)latest.PortabilityScore;
         }
 
         var overall = scores.Count == 0 ? 0 : Math.Round(scores.Average(), 2);
-        var gate = EvaluateGate(overall, sec, project.GateConfig, req.FailOnWarn);
+        var n = scores.Count;
+        SubScores? averaged = n == 0 ? null : new SubScores(
+            Math.Round(sumPerf / n, 2), Math.Round(sumRel / n, 2), Math.Round(sumScal / n, 2), Math.Round(sumFunc / n, 2),
+            Math.Round(sumSec / n, 2), Math.Round(sumComp / n, 2), Math.Round(sumDoc / n, 2), Math.Round(sumPort / n, 2));
+        var gate = EvaluateGate(overall, sec, activeGate, req.FailOnWarn);
         return new EvaluateProjectResult(
             project.Id, overall, recommended, gate.Verdict, gate.Passed,
-            assessed.Count, scores.Count, last?.Scores, warnings.Distinct().ToList(),
+            assessed.Count, scores.Count, averaged, warnings.Distinct().ToList(),
             assessed.Select(e => new DiscoveredOperationDto(e.Name, e.Method, e.Url, e.Description)).ToList(),
             hasProjectGate ? "project" : "default",
             gate.GateReason, gate.BuildResult, gate.Status.ToString(),
@@ -537,7 +551,8 @@ public class EvaluateProjectUseCase
             if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || string.IsNullOrWhiteSpace(uri.Host))
                 return false;
             host = uri.Host;
-            if (uri.Port > 0) port = uri.Port;
+            if (uri.Scheme.Equals("ssh", StringComparison.OrdinalIgnoreCase) && uri.Port > 0)
+                port = uri.Port;
             return true;
         }
         var colon = text.LastIndexOf(':');

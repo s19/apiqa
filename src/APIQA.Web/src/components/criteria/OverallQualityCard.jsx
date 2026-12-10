@@ -9,15 +9,25 @@ import { useLocale } from '../../i18n/LocaleContext';
 export default function OverallQualityCard({ ctx, afterContribution = null }) {
   const { t, locale } = useLocale();
   const latest = ctx.latest;
+  const averaged = ctx.summary?.scoredEndpoints ? ctx.summary.averageScores : null;
+  const scores = averaged || latest?.scores;
   const q = num(ctx.summary?.scoredEndpoints ? ctx.summary.averageScore : latest?.overallScore);
   const rec = num(ctx.summary?.recommendedScore) ?? num(ctx.gate?.passThreshold) ?? 85;
   const tone = gateTone(ctx.summary?.verdict || latest?.status);
-  const reason = gateReason(latest, ctx.gate, t);
+  const gateSecurity = num(ctx.summary?.gateSecurity);
+  const reasonScores = averaged
+    ? { ...averaged, security: gateSecurity ?? averaged.security }
+    : latest?.scores;
+  const reason = gateReason(
+    averaged ? { overallScore: q, scores: reasonScores } : latest,
+    ctx.gate,
+    t
+  );
   const chars = withProjectWeights(ctx.gate);
-  const radar = chars.map((c) => ({ k: t(`char.${c.key}`), v: num(latest?.scores?.[c.key]) ?? 0, has: num(latest?.scores?.[c.key]) != null }));
-  const contrib = latest ? chars.map((c) => ({
+  const radar = chars.map((c) => ({ k: t(`char.${c.key}`), v: num(scores?.[c.key]) ?? 0, has: num(scores?.[c.key]) != null }));
+  const contrib = scores ? chars.map((c) => ({
     k: t(`char.${c.key}`),
-    v: contribution(c.weight, latest.scores?.[c.key]),
+    v: contribution(c.weight, scores[c.key]),
     fill: c.color
   })) : [];
   const trend = (ctx.history || []).map((h) => ({

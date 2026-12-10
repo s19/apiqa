@@ -51,8 +51,8 @@ export function buildHomeDemo(variant = 'pass') {
     minSecurityScore: 85,
     isDefault: true,
     weights: {
-      performance: 0.30, reliability: 0.25, scalability: 0.15, functional: 0.10,
-      security: 0.07, compatibility: 0.07, documentation: 0.03, portability: 0.03
+      performance: 0.12, reliability: 0.24, scalability: 0.09, functional: 0.17,
+      security: 0.25, compatibility: 0.05, documentation: 0.04, portability: 0.04
     }
   };
 

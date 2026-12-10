@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { NotificationContainer } from 'react-notifications';
 import 'react-notifications/lib/notifications.css';
 import { useDispatch } from 'react-redux';
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ClipboardDocumentListIcon } from '@heroicons/react/24/outline';
 import { logout } from '../store/authSlice';
 import { useLocale } from '../i18n/LocaleContext';
 
@@ -68,6 +68,17 @@ export default function Layout() {
                   <>
                     <img src={`${A}/5443f.svg`} alt="" />
                     {!collapsed && <span>{t('nav.overview')}</span>}
+                    {!collapsed && isActive && <ChevronRightIcon className="nav-chevron" />}
+                  </>
+                )}
+              </NavLink>
+            </li>
+            <li>
+              <NavLink to="/history" className={({ isActive }) => (isActive ? 'active' : '')} title={t('nav.history')}>
+                {({ isActive }) => (
+                  <>
+                    <ClipboardDocumentListIcon className="nav-icon" />
+                    {!collapsed && <span>{t('nav.history')}</span>}
                     {!collapsed && isActive && <ChevronRightIcon className="nav-chevron" />}
                   </>
                 )}

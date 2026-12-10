@@ -47,7 +47,7 @@ export default function CriterionShell({
   const score = num(ctx.latest?.scores?.[criterionKey]);
   const weight = meta?.weight ?? 0;
   const contrib = contribution(weight, score);
-  const tone = criterionTone(score);
+  const tone = criterionTone(score, ctx.gate);
   const warnings = warningsOf(ctx.latest);
   const src = source || sourceOf(ctx.latest, criterionKey);
   const extras = extrasOf(ctx.latest);

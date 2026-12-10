@@ -23,11 +23,13 @@ export function asPct(v) {
   return n == null ? null : n * 100;
 }
 
-export function criterionTone(score) {
+export function criterionTone(score, gateCfg) {
   const n = num(score);
   if (n == null) return 'na';
-  if (n >= PASS) return 'pass';
-  if (n >= WARN) return 'warn';
+  const pass = num(gateCfg?.passThreshold) ?? PASS;
+  const warn = num(gateCfg?.warnThreshold) ?? WARN;
+  if (n >= pass) return 'pass';
+  if (n >= warn) return 'warn';
   return 'fail';
 }
 

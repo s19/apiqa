@@ -128,7 +128,9 @@ public record ProjectQualitySummary(
     int FailCount,
     string ProjectGate,
     string Verdict,
-    IReadOnlyList<EndpointScoreSummary> EndpointSummaries);
+    IReadOnlyList<EndpointScoreSummary> EndpointSummaries,
+    SubScores? AverageScores = null,
+    double? GateSecurity = null);
 
 public record EndpointScoreSummary(
     Guid EndpointId,

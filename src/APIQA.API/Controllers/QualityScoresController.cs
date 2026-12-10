@@ -58,12 +58,13 @@ public class QualityScoresController : ControllerBase
             ?? throw new DomainException("набор весов не найден");
         var projects = await _db.Projects.Include(p => p.GateConfig)
             .Where(p => p.QualityScoreId == id).ToListAsync(ct);
-        var defaults = QualityGateConfig.Defaults(Guid.Empty);
         foreach (var project in projects)
         {
             project.QualityScoreId = null;
-            if (project.GateConfig is null) continue;
-            CopyWeights(project, defaults);
+            var gate = project.GateConfig ?? QualityGateConfig.Defaults(project.Id);
+            QualityGateConfig.ApplyDefaultWeights(gate, project.Environment);
+            gate.EnsureValid();
+            project.GateConfig ??= gate;
         }
         _db.QualityScoreProfiles.Remove(row);
         await _db.SaveChangesAsync(ct);
@@ -79,7 +80,10 @@ public class QualityScoresController : ControllerBase
         if (req.QualityScoreId is null)
         {
             project.QualityScoreId = null;
-            CopyWeights(project, QualityGateConfig.Defaults(Guid.Empty));
+            var gate = project.GateConfig ?? QualityGateConfig.Defaults(project.Id);
+            QualityGateConfig.ApplyDefaultWeights(gate, project.Environment);
+            gate.EnsureValid();
+            project.GateConfig ??= gate;
         }
         else
         {
@@ -155,20 +159,45 @@ public static class QualityScoreSeeder
 {
     public static async Task EnsureAsync(APIQADbContext db, CancellationToken ct = default)
     {
-        if (await db.QualityScoreProfiles.AnyAsync(ct)) return;
-        var defaults = QualityGateConfig.Defaults(Guid.Empty);
-        db.QualityScoreProfiles.Add(new QualityScoreProfile
-        {
-            Name = "Стандарт ISO/IEC 25010",
-            WeightPerf = defaults.WeightPerf,
-            WeightRel = defaults.WeightRel,
-            WeightScal = defaults.WeightScal,
-            WeightFunc = defaults.WeightFunc,
-            WeightSec = defaults.WeightSec,
-            WeightComp = defaults.WeightComp,
-            WeightDoc = defaults.WeightDoc,
-            WeightPort = defaults.WeightPort
-        });
+        await EnsureProfileAsync(db, QualityGateConfig.ExternalProfileName, internalNetwork: false, ct);
+        await EnsureProfileAsync(db, QualityGateConfig.InternalProfileName, internalNetwork: true, ct);
         await db.SaveChangesAsync(ct);
+    }
+
+    public static async Task AssignForNewProjectAsync(
+        APIQADbContext db, Guid projectId, string? environment, CancellationToken ct)
+    {
+        await EnsureAsync(db, ct);
+        var name = QualityGateConfig.IsInternal(environment)
+            ? QualityGateConfig.InternalProfileName
+            : QualityGateConfig.ExternalProfileName;
+        var profile = await db.QualityScoreProfiles.FirstOrDefaultAsync(x => x.Name == name, ct);
+        if (profile is null) return;
+        var project = await db.Projects.Include(p => p.GateConfig).FirstOrDefaultAsync(p => p.Id == projectId, ct);
+        if (project is null) return;
+        project.QualityScoreId = profile.Id;
+        var gate = project.GateConfig ?? QualityGateConfig.Defaults(project.Id);
+        QualityGateConfig.ApplyDefaultWeights(gate, environment);
+        gate.EnsureValid();
+        project.GateConfig ??= gate;
+        project.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static async Task EnsureProfileAsync(APIQADbContext db, string name, bool internalNetwork, CancellationToken ct)
+    {
+        if (await db.QualityScoreProfiles.AnyAsync(x => x.Name == name, ct)) return;
+        var row = new QualityScoreProfile { Name = name };
+        var gate = QualityGateConfig.Defaults(Guid.Empty);
+        QualityGateConfig.ApplyDefaultWeights(gate, internalNetwork ? "internal" : "external");
+        row.WeightPerf = gate.WeightPerf;
+        row.WeightRel = gate.WeightRel;
+        row.WeightScal = gate.WeightScal;
+        row.WeightFunc = gate.WeightFunc;
+        row.WeightSec = gate.WeightSec;
+        row.WeightComp = gate.WeightComp;
+        row.WeightDoc = gate.WeightDoc;
+        row.WeightPort = gate.WeightPort;
+        db.QualityScoreProfiles.Add(row);
     }
 }

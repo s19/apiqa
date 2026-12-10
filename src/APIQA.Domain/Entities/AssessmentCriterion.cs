@@ -4,14 +4,14 @@ public class AssessmentCriterion
 {
     public static readonly (string Key, double Weight)[] Defaults =
     [
-        ("performance", 0.30),
-        ("reliability", 0.25),
-        ("scalability", 0.15),
-        ("functional", 0.10),
-        ("security", 0.07),
-        ("compatibility", 0.07),
-        ("documentation", 0.03),
-        ("portability", 0.03)
+        ("performance", QualityGateConfig.DefaultWeightPerf),
+        ("reliability", QualityGateConfig.DefaultWeightRel),
+        ("scalability", QualityGateConfig.DefaultWeightScal),
+        ("functional", QualityGateConfig.DefaultWeightFunc),
+        ("security", QualityGateConfig.DefaultWeightSec),
+        ("compatibility", QualityGateConfig.DefaultWeightComp),
+        ("documentation", QualityGateConfig.DefaultWeightDoc),
+        ("portability", QualityGateConfig.DefaultWeightPort)
     ];
 
     public static readonly string[] KnownKeys = Defaults.Select(x => x.Key).ToArray();

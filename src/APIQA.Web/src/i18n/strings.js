@@ -23,6 +23,7 @@ export const strings = {
       csv: 'Загрузка CSV',
       pdf: 'Word / PDF',
       catalogs: 'Справочники',
+      history: 'История',
       logout: 'Выйти',
       collapse: 'Свернуть',
       expand: 'Развернуть'
@@ -118,6 +119,25 @@ export const strings = {
       recommended: 'Рекомендуемый',
       threshold: 'Пороговый балл'
     },
+    history: {
+      title: 'История тестирования',
+      subtitle: 'Прогоны всех проектов',
+      test: 'Тест',
+      project: 'Проект',
+      date: 'Дата',
+      author: 'Автор',
+      score: 'Полученный балл',
+      threshold: 'Порог',
+      download: 'Скачать отчёт',
+      empty: 'Тестов ещё нет',
+      filterEmpty: 'Нет тестов по выбранным фильтрам',
+      from: 'Дата с',
+      to: 'Дата по',
+      all: 'Все',
+      prev: 'Назад',
+      next: 'Дальше',
+      page: 'Страница {n} из {total}'
+    },
     report: {
       button: 'Отчёт',
       busy: 'Формирование…',
@@ -133,6 +153,7 @@ export const strings = {
       os: 'Операционная система',
       openApi: 'OpenAPI',
       endpoint: 'Эндпоинт',
+      apiCount: 'Сканируемые API',
       measured: 'Измерение',
       testNumber: 'Номер теста',
       startedAt: 'Время старта',
@@ -157,6 +178,7 @@ export const strings = {
       indicator: 'Показатель',
       was: 'Было',
       now: 'Стало',
+      current: 'Текущее',
       delta: 'Изменение',
       result: 'Итог',
       noPrev: 'Предыдущего сканирования нет',
@@ -272,7 +294,7 @@ export const strings = {
       subtitle: 'ZAPROS/CAR (Ларичев) и порог качества ISO/IEC 25010',
       p1: 'Система считает интегральную оценку качества по 8 группам метрик ISO/IEC 25010 (СТ РК ISO 25001-2016): производительность 30%, надёжность 25%, масштабируемость 15%, функциональность 10%, безопасность 7%, совместимость 7%, документация 3%, переносимость 3%.',
       p2: 'Сравнение альтернатив и визуализация радара опираются на многокритериальный подход ZAPROS/CAR: текущий API сопоставляется с предыдущими версиями, порог PASS рассчитывается эмпирическим путём.',
-      p3: 'Порог качества: PASS при Q ≥ 85, WARN при Q ≥ 70, иначе FAIL. Минимальный балл безопасности — 85 (абсолютный пол 50). Метрики k6 и ZAP приходят из CI, backend их не выдумывает.'
+      p3: 'Стандартный порог: PASS при Q ≥ 85, WARN при Q ≥ 70. Для внутренней сети: Success при Q ≥ 90, Warn при Q ≥ 85 и Q < 90, иначе Block. Минимальный балл безопасности — 85 (абсолютный пол 50).'
     },
     projects: {
       title: 'Проекты',
@@ -333,7 +355,7 @@ export const strings = {
       scoreNone: 'Стандартные веса',
       scoreProjects: 'Назначение по проектам',
       scoreDeleteTitle: 'Удалить набор весов?',
-      scoreDeleteText: 'Проекты с этим набором вернутся к стандартным весам ISO/IEC 25010.',
+      scoreDeleteText: 'Проекты с этим набором вернутся к весам своей сети: внешней или внутренней.',
       openApi: 'URL OpenAPI / swagger.json',
       source: 'Каталог исходников или GitLab',
       serverTitle: 'Сведения о сервере с API',
@@ -434,6 +456,7 @@ export const strings = {
       csv: 'CSV жүктеу',
       pdf: 'Word / PDF',
       catalogs: 'Анықтамалықтар',
+      history: 'Тарих',
       logout: 'Шығу',
       collapse: 'Жиыру',
       expand: 'Кеңейту'
@@ -529,6 +552,25 @@ export const strings = {
       recommended: 'Ұсынылған',
       threshold: 'Шектік балл'
     },
+    history: {
+      title: 'Тестілеу тарихы',
+      subtitle: 'Барлық жобалардың сынақтары',
+      test: 'Тест',
+      project: 'Жоба',
+      date: 'Күні',
+      author: 'Автор',
+      score: 'Алынған баға',
+      threshold: 'Шек',
+      download: 'Есепті жүктеу',
+      empty: 'Тест әлі жоқ',
+      filterEmpty: 'Таңдалған сүзгілер бойынша тест жоқ',
+      from: 'Күннен',
+      to: 'Күнге дейін',
+      all: 'Барлығы',
+      prev: 'Артқа',
+      next: 'Алға',
+      page: '{total} беттің {n}-і'
+    },
     report: {
       button: 'Есеп',
       busy: 'Дайындалуда…',
@@ -544,6 +586,7 @@ export const strings = {
       os: 'Операциялық жүйе',
       openApi: 'OpenAPI',
       endpoint: 'Эндпоинт',
+      apiCount: 'Сканерленетін API',
       measured: 'Өлшем',
       testNumber: 'Тест нөмірі',
       startedAt: 'Басталу уақыты',
@@ -568,6 +611,7 @@ export const strings = {
       indicator: 'Көрсеткіш',
       was: 'Бұрын',
       now: 'Қазір',
+      current: 'Ағымдағы',
       delta: 'Өзгеріс',
       result: 'Нәтиже',
       noPrev: 'Алдыңғы сканерлеу жоқ',
@@ -590,7 +634,7 @@ export const strings = {
       subtitle: 'ZAPROS/CAR (Ларичев) және сапа шегі ISO/IEC 25010',
       p1: 'Жүйе ISO/IEC 25010 (СТ РК ISO 25001-2016) 8 метрика тобы бойынша интегралды сапа бағасын есептейді: өнімділік 30%, сенімділік 25%, масштабталу 15%, функционалдық 10%, қауіпсіздік 7%, үйлесімділік 7%, құжаттама 3%, тасымалдаушылық 3%.',
       p2: 'Баламаларды салыстыру және радар ZAPROS/CAR көпкритерийлі тәсіліне сүйенеді: ағымдағы API алдыңғы нұсқалармен салыстырылады, PASS шегі эмпирикалық жолмен есептеледі.',
-      p3: 'Сапа шегі: Q ≥ 85 болса PASS, Q ≥ 70 болса WARN, әйтпесе FAIL. Қауіпсіздіктің ең төмен бағасы — 85 (абсолюттік еден 50). k6 және ZAP метрикалары CI-дан келеді, backend оларды ойдан шығармайды.'
+      p3: 'Стандартты шек: Q ≥ 85 болса PASS, Q ≥ 70 болса WARN. Ішкі желі үшін: Q ≥ 90 болса Success, Q ≥ 85 және Q < 90 болса Warn, әйтпесе Block. Қауіпсіздіктің ең төмен бағасы — 85 (абсолюттік еден 50).'
     },
     projects: {
       title: 'Жобалар',
@@ -651,7 +695,7 @@ export const strings = {
       scoreNone: 'Стандартты салмақтар',
       scoreProjects: 'Жобалар бойынша тағайындау',
       scoreDeleteTitle: 'Салмақ жинағын жою керек пе?',
-      scoreDeleteText: 'Осы жинағы бар жобалар ISO/IEC 25010 стандартты салмақтарына оралады.',
+      scoreDeleteText: 'Осы жинағы бар жобалар өз желісінің салмақтарына оралады: сыртқы немесе ішкі.',
       openApi: 'OpenAPI / swagger.json URL',
       source: 'Бастапқы код каталогы немесе GitLab',
       serverTitle: 'API орналасқан сервер туралы мәлімет',
@@ -765,6 +809,7 @@ export const strings = {
       csv: 'Upload CSV',
       pdf: 'Word / PDF',
       catalogs: 'Directories',
+      history: 'History',
       logout: 'Log out',
       collapse: 'Collapse',
       expand: 'Expand'
@@ -847,6 +892,25 @@ export const strings = {
       recommended: 'Recommended',
       threshold: 'Threshold score'
     },
+    history: {
+      title: 'Test history',
+      subtitle: 'Runs of all projects',
+      test: 'Test',
+      project: 'Project',
+      date: 'Date',
+      author: 'Author',
+      score: 'Obtained score',
+      threshold: 'Threshold',
+      download: 'Download report',
+      empty: 'No tests yet',
+      filterEmpty: 'No tests match the filters',
+      from: 'Date from',
+      to: 'Date to',
+      all: 'All',
+      prev: 'Previous',
+      next: 'Next',
+      page: 'Page {n} of {total}'
+    },
     report: {
       button: 'Report',
       busy: 'Preparing…',
@@ -862,6 +926,7 @@ export const strings = {
       os: 'Operating system',
       openApi: 'OpenAPI',
       endpoint: 'Endpoint',
+      apiCount: 'Scanned APIs',
       measured: 'Measurement',
       testNumber: 'Test number',
       startedAt: 'Start time',
@@ -886,6 +951,7 @@ export const strings = {
       indicator: 'Indicator',
       was: 'Before',
       now: 'After',
+      current: 'Current',
       delta: 'Change',
       result: 'Result',
       noPrev: 'No previous scan',
@@ -1001,7 +1067,7 @@ export const strings = {
       subtitle: 'ZAPROS/CAR (Larichev) and the ISO/IEC 25010 quality threshold',
       p1: 'The system computes an integral Quality Score from 8 ISO/IEC 25010 metric groups (ST RK ISO 25001-2016): performance 30%, reliability 25%, scalability 15%, functionality 10%, security 7%, compatibility 7%, documentation 3%, portability 3%.',
       p2: 'Comparing alternatives and the radar visualization follow the ZAPROS/CAR multi-criteria approach: the current API is compared with previous versions, and the PASS threshold is calculated empirically.',
-      p3: 'Quality threshold: PASS when Q ≥ 85, WARN when Q ≥ 70, otherwise FAIL. Minimum security score is 85 (absolute floor 50). k6 and ZAP metrics come from CI; the backend does not invent them.'
+      p3: 'Standard threshold: PASS when Q ≥ 85, WARN when Q ≥ 70. For the internal network: Success when Q ≥ 90, Warn when Q ≥ 85 and Q < 90, otherwise Block. Minimum security score is 85 (absolute floor 50).'
     },
     projects: {
       title: 'Projects',
@@ -1062,7 +1128,7 @@ export const strings = {
       scoreNone: 'Default weights',
       scoreProjects: 'Assignment by project',
       scoreDeleteTitle: 'Delete this weight set?',
-      scoreDeleteText: 'Projects using this set return to the default ISO/IEC 25010 weights.',
+      scoreDeleteText: 'Projects using this set return to the default weights of their network, external or internal.',
       openApi: 'OpenAPI / swagger.json URL',
       source: 'Source directory or GitLab',
       serverTitle: 'Server that hosts the API',

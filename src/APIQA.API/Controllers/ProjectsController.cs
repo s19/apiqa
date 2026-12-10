@@ -32,8 +32,8 @@ public class ProjectsController : ControllerBase
     public async Task<IActionResult> Create([FromBody] CreateProjectRequest req, CancellationToken ct)
     {
         var dto = await _create.ExecuteAsync(req, ct);
-        if (req.QualityThresholdId is Guid thresholdId)
-            await QualityThresholdStore.AssignAsync(_db, dto.Id, thresholdId, ct);
+        await QualityThresholdSeeder.AssignForNewProjectAsync(_db, dto.Id, req.Environment, req.QualityThresholdId, ct);
+        await QualityScoreSeeder.AssignForNewProjectAsync(_db, dto.Id, req.Environment, ct);
         return Created($"/api/projects/{dto.Id}", dto);
     }
 

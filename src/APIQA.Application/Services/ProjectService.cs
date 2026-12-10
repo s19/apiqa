@@ -94,7 +94,7 @@ public class ProjectService
     public async Task<GateConfigDto> GetGateAsync(Guid projectId, CancellationToken ct = default)
     {
         var p = await _projects.GetByIdAsync(projectId, ct) ?? throw new DomainException("проект не найден");
-        return ToGateDto(projectId, p.GateConfig);
+        return ToGateDto(p);
     }
 
     public async Task<GateConfigDto> UpsertGateAsync(Guid projectId, GateConfigRequest req, CancellationToken ct = default)
@@ -114,7 +114,7 @@ public class ProjectService
         if (b is null)
             p.GateConfig = cfg;
         await _uow.SaveChangesAsync(ct);
-        return ToGateDto(projectId, cfg);
+        return ToGateDto(p);
     }
 
     public async Task DeleteGateAsync(Guid projectId, CancellationToken ct = default)
@@ -131,6 +131,7 @@ public class ProjectService
                 ?? throw new DomainException("проект не найден");
         var summaries = new List<EndpointScoreSummary>();
         var sec = 100d;
+        double perf = 0, rel = 0, scal = 0, func = 0, secSum = 0, comp = 0, doc = 0, port = 0;
         foreach (var e in p.ApiEndpoints)
         {
             var latest = await _results.GetLatestAsync(e.Id, ct);
@@ -138,30 +139,43 @@ public class ProjectService
             summaries.Add(new EndpointScoreSummary(
                 e.Id, e.Name, e.Method, e.Url, latest.OverallScore, latest.Status.ToString(), latest.Timestamp));
             sec = Math.Min(sec, (double)latest.SecurityScore);
+            perf += (double)latest.PerformanceScore;
+            rel += (double)latest.ReliabilityScore;
+            scal += (double)latest.ScalabilityScore;
+            func += (double)latest.FunctionalityScore;
+            secSum += (double)latest.SecurityScore;
+            comp += (double)latest.CompatibilityScore;
+            doc += (double)latest.DocumentationScore;
+            port += (double)latest.PortabilityScore;
         }
 
-        var recommended = p.GateConfig?.PassThreshold ?? QualityGateConfig.DefaultPass;
+        var activeGate = p.GateConfig ?? QualityGateConfig.UnsavedFor(p.Environment);
+        var recommended = activeGate.PassThreshold;
         if (summaries.Count == 0)
             return new ProjectQualitySummary(projectId, p.ApiEndpoints.Count, 0, 0, recommended, 0, 0, 0, 0, 0, "N/A", "N/A", summaries);
 
         var scores = summaries.Select(x => (double)x.Score).ToList();
         var avg = Math.Round(scores.Average(), 2);
-        var gate = QualityScoreService.EvaluateGate(avg, sec, p.GateConfig);
+        var gate = QualityScoreService.EvaluateGate(avg, sec, activeGate);
         var pass = summaries.Count(x => x.Gate == nameof(QualityStatus.PASS));
         var warn = summaries.Count(x => x.Gate == nameof(QualityStatus.WARN));
         var fail = summaries.Count(x => x.Gate == nameof(QualityStatus.FAIL));
+        var n = summaries.Count;
+        var averages = new SubScores(
+            Math.Round(perf / n, 2), Math.Round(rel / n, 2), Math.Round(scal / n, 2), Math.Round(func / n, 2),
+            Math.Round(secSum / n, 2), Math.Round(comp / n, 2), Math.Round(doc / n, 2), Math.Round(port / n, 2));
         return new ProjectQualitySummary(
             projectId, p.ApiEndpoints.Count, summaries.Count,
             avg, recommended, scores.Min(), scores.Max(),
-            pass, warn, fail, gate.Status.ToString(), gate.Verdict, summaries);
+            pass, warn, fail, gate.Status.ToString(), gate.Verdict, summaries, averages, Math.Round(sec, 2));
     }
 
-    private static GateConfigDto ToGateDto(Guid projectId, QualityGateConfig? c) =>
-        c is null
-            ? new GateConfigDto(projectId, QualityGateConfig.DefaultPass, QualityGateConfig.DefaultWarn,
-                QualityGateConfig.DefaultMinSec, QualityGateConfig.DefaultSlaP95Ms,
-                QualityGateConfig.DefaultSlaP50Ms, QualityGateConfig.DefaultTargetRps, true, null,
-                ScoreWeightsDto.Defaults)
-            : new GateConfigDto(projectId, c.PassThreshold, c.WarnThreshold, c.MinSecurityScore,
-                c.SlaP95Ms, c.SlaP50Ms, c.TargetRps, false, c.UpdatedAt, ScoreWeightsDto.From(c));
+    private static GateConfigDto ToGateDto(Project p)
+    {
+        var c = p.GateConfig ?? QualityGateConfig.UnsavedFor(p.Environment);
+        var isDefault = p.GateConfig is null;
+        return new GateConfigDto(p.Id, c.PassThreshold, c.WarnThreshold, c.MinSecurityScore,
+            c.SlaP95Ms, c.SlaP50Ms, c.TargetRps, isDefault, isDefault ? null : c.UpdatedAt,
+            isDefault ? ScoreWeightsDto.Defaults : ScoreWeightsDto.From(c));
+    }
 }

@@ -10,6 +10,7 @@ import GateCatalogPage from './components/Projects/GateCatalogPage';
 import ProjectDetail from './components/ApiEndpoints/ProjectDetail';
 import QualityReports from './components/QualityReports/QualityReports';
 import ProfilePage from './components/Profile/ProfilePage';
+import TestHistoryPage from './components/History/TestHistoryPage';
 import { CriteriaVisibilityProvider } from './i18n/CriteriaVisibilityContext';
 import { QualityProvider } from './hooks/useQualityContext';
 
@@ -37,6 +38,7 @@ export default function App() {
         )}
       >
         <Route index element={<Dashboard />} />
+        <Route path="history" element={<TestHistoryPage />} />
         <Route path="criteria" element={<CriterionPage />} />
         <Route path="criteria/:key" element={<CriterionPage />} />
         <Route path="performance" element={<Navigate to="/criteria/performance" replace />} />

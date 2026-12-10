@@ -7,19 +7,31 @@ public class QualityGateConfig
 {
     public const double DefaultPass = 85.0;
     public const double DefaultWarn = 70.0;
+    public const double InternalPass = 90.0;
+    public const double InternalWarn = 85.0;
+    public const string InternalProfileName = "Внутренняя сеть";
     public const double DefaultMinSec = 85.0;
     public const double AbsoluteMinSec = 50.0;
     public const int DefaultSlaP95Ms = 500;
     public const int DefaultSlaP50Ms = 200;
     public const int DefaultTargetRps = 100;
-    public const double DefaultWeightPerf = 0.30;
-    public const double DefaultWeightRel = 0.25;
-    public const double DefaultWeightScal = 0.15;
-    public const double DefaultWeightFunc = 0.10;
-    public const double DefaultWeightSec = 0.07;
-    public const double DefaultWeightComp = 0.07;
-    public const double DefaultWeightDoc = 0.03;
-    public const double DefaultWeightPort = 0.03;
+    public const string ExternalProfileName = "Внешняя сеть";
+    public const double DefaultWeightPerf = 0.12;
+    public const double DefaultWeightRel = 0.24;
+    public const double DefaultWeightScal = 0.09;
+    public const double DefaultWeightFunc = 0.17;
+    public const double DefaultWeightSec = 0.25;
+    public const double DefaultWeightComp = 0.05;
+    public const double DefaultWeightDoc = 0.04;
+    public const double DefaultWeightPort = 0.04;
+    public const double InternalWeightPerf = 0.14;
+    public const double InternalWeightRel = 0.25;
+    public const double InternalWeightScal = 0.07;
+    public const double InternalWeightFunc = 0.29;
+    public const double InternalWeightSec = 0.07;
+    public const double InternalWeightComp = 0.08;
+    public const double InternalWeightDoc = 0.05;
+    public const double InternalWeightPort = 0.05;
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid ProjectId { get; set; }
@@ -40,6 +52,44 @@ public class QualityGateConfig
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
     public Project? Project { get; set; }
+
+    public static bool IsInternal(string? environment) =>
+        string.Equals(environment?.Trim(), "internal", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Порог проекта без сохранённой настройки: внутренняя сеть — 90/85, иначе стандарт 85/70.</summary>
+    public static QualityGateConfig UnsavedFor(string? environment)
+    {
+        var cfg = Defaults(Guid.Empty);
+        ApplyDefaultWeights(cfg, environment);
+        if (!IsInternal(environment)) return cfg;
+        cfg.PassThreshold = InternalPass;
+        cfg.WarnThreshold = InternalWarn;
+        return cfg;
+    }
+
+    public static void ApplyDefaultWeights(QualityGateConfig gate, string? environment)
+    {
+        if (IsInternal(environment))
+        {
+            gate.WeightPerf = InternalWeightPerf;
+            gate.WeightRel = InternalWeightRel;
+            gate.WeightScal = InternalWeightScal;
+            gate.WeightFunc = InternalWeightFunc;
+            gate.WeightSec = InternalWeightSec;
+            gate.WeightComp = InternalWeightComp;
+            gate.WeightDoc = InternalWeightDoc;
+            gate.WeightPort = InternalWeightPort;
+            return;
+        }
+        gate.WeightPerf = DefaultWeightPerf;
+        gate.WeightRel = DefaultWeightRel;
+        gate.WeightScal = DefaultWeightScal;
+        gate.WeightFunc = DefaultWeightFunc;
+        gate.WeightSec = DefaultWeightSec;
+        gate.WeightComp = DefaultWeightComp;
+        gate.WeightDoc = DefaultWeightDoc;
+        gate.WeightPort = DefaultWeightPort;
+    }
 
     public static QualityGateConfig Defaults(Guid projectId) => new()
     {

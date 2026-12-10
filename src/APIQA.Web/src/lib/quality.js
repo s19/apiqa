@@ -1,12 +1,12 @@
 export const CHAR_LABELS = [
-  { key: 'performance', label: 'Производительность', color: '#2F6BFF', weight: 0.30 },
-  { key: 'reliability', label: 'Надёжность', color: '#3B82F6', weight: 0.25 },
-  { key: 'scalability', label: 'Масштабируемость', color: '#7C3AED', weight: 0.15 },
-  { key: 'functional', label: 'Функциональность', color: '#22C55E', weight: 0.10 },
-  { key: 'security', label: 'Безопасность', color: '#F59E0B', weight: 0.07 },
-  { key: 'compatibility', label: 'Совместимость', color: '#10B981', weight: 0.07 },
-  { key: 'documentation', label: 'Документация', color: '#EAB308', weight: 0.03 },
-  { key: 'portability', label: 'Переносимость', color: '#14B8A6', weight: 0.03 }
+  { key: 'performance', label: 'Производительность', color: '#2F6BFF', weight: 0.12 },
+  { key: 'reliability', label: 'Надёжность', color: '#3B82F6', weight: 0.24 },
+  { key: 'scalability', label: 'Масштабируемость', color: '#7C3AED', weight: 0.09 },
+  { key: 'functional', label: 'Функциональность', color: '#22C55E', weight: 0.17 },
+  { key: 'security', label: 'Безопасность', color: '#F59E0B', weight: 0.25 },
+  { key: 'compatibility', label: 'Совместимость', color: '#10B981', weight: 0.05 },
+  { key: 'documentation', label: 'Документация', color: '#EAB308', weight: 0.04 },
+  { key: 'portability', label: 'Переносимость', color: '#14B8A6', weight: 0.04 }
 ];
 
 export function defaultVisibility() {

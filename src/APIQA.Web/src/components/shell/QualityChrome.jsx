@@ -1,6 +1,7 @@
 import { asPercent, clock, fmt, gateTone } from '../../lib/quality';
 import { useLocale } from '../../i18n/LocaleContext';
 import PageHeader from './PageHeader';
+import MenuSelect from './MenuSelect';
 
 const A = '/assets';
 
@@ -78,11 +79,12 @@ export default function QualityChrome({ ctx }) {
           {t('header.env')} <em>{t('header.production')}</em>
         </span>
         {endpoints.length > 1 ? (
-          <select value={ctx.endpointId} onChange={(e) => ctx.selectEndpoint(e.target.value)}>
-            {endpoints.map((e) => (
-              <option key={e.id} value={e.id}>{e.name}</option>
-            ))}
-          </select>
+          <MenuSelect
+            ariaLabel="API"
+            value={ctx.endpointId}
+            onChange={ctx.selectEndpoint}
+            options={endpoints.map((endpoint) => ({ value: endpoint.id, label: endpoint.name }))}
+          />
         ) : (
           <strong>{selectedEndpoint?.name || selectedProject?.name || t('projects.none')}</strong>
         )}

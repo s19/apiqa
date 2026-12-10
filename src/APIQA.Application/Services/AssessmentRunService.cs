@@ -57,14 +57,15 @@ public class AssessmentRunService
         if (await _runs.HasActiveAsync(projectId, ct))
             throw new PipelineException("проверка уже выполняется", 409, "ERROR");
 
-        var gate = (await _projects.GetByIdAsync(projectId, ct))!.GateConfig;
+        var project = (await _projects.GetByIdAsync(projectId, ct))!;
+        var gate = project.GateConfig ?? QualityGateConfig.UnsavedFor(project.Environment);
         var run = new AssessmentRun
         {
             ProjectId = projectId,
             Status = RunStatuses.Queued,
-            Threshold = gate?.PassThreshold ?? QualityGateConfig.DefaultPass,
-            ThresholdIsDefault = gate is null,
-            ThresholdSource = gate is null ? "default" : "project",
+            Threshold = gate.PassThreshold,
+            ThresholdIsDefault = project.GateConfig is null,
+            ThresholdSource = project.GateConfig is null ? "default" : "project",
             Trigger = trigger,
             StartedBy = string.IsNullOrWhiteSpace(startedBy) ? null : startedBy.Trim(),
             FailOnWarn = req.FailOnWarn
@@ -201,7 +202,7 @@ public class AssessmentRunService
         {
             var latest = await _runs.GetLatestAsync(p.Id, ct);
             var scored = latest?.Score is not null ? latest : await _runs.GetLatestScoredAsync(p.Id, ct);
-            var th = p.GateConfig?.PassThreshold ?? QualityGateConfig.DefaultPass;
+            var th = (p.GateConfig ?? QualityGateConfig.UnsavedFor(p.Environment)).PassThreshold;
             var person = MatchProfile(profiles, latest?.StartedBy);
             var shortRu = person?.ShortNameRu;
             var shortKz = person?.ShortNameKz;

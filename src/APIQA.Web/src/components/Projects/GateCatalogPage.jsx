@@ -4,6 +4,7 @@ import { useSelector } from 'react-redux';
 import { projectsApi, qualityThresholdsApi } from '../../services/apiClient';
 import { useLocale } from '../../i18n/LocaleContext';
 import PageHeader from '../shell/PageHeader';
+import MenuSelect from '../shell/MenuSelect';
 
 const FIELDS = [
   ['passThreshold', 'PASS ≥'],
@@ -221,17 +222,17 @@ export default function GateCatalogPage() {
                 <tr key={project.id} className="border-t border-slate-100">
                   <td className="px-4 py-3 font-medium text-navy-900">{project.name}</td>
                   <td className="px-4 py-3">
-                    <select
-                      className="input max-w-xs"
+                    <MenuSelect
+                      className="max-w-xs"
+                      ariaLabel={t('projects.gate')}
                       disabled={!canWrite || project.runStatus === 'queued' || project.runStatus === 'running'}
                       value={project.qualityThresholdId || ''}
-                      onChange={(e) => handleAssign(project.id, e.target.value)}
-                    >
-                      <option value="">{t('projects.gateNone')}</option>
-                      {items.map((item) => (
-                        <option key={item.id} value={item.id}>{item.name}</option>
-                      ))}
-                    </select>
+                      onChange={(value) => handleAssign(project.id, value)}
+                      options={[
+                        { value: '', label: t('projects.gateNone') },
+                        ...items.map((item) => ({ value: item.id, label: item.name }))
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}

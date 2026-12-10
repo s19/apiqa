@@ -5,6 +5,7 @@ import { useSelector } from 'react-redux';
 import { endpointsApi, projectsApi } from '../../services/apiClient';
 import { useLocale } from '../../i18n/LocaleContext';
 import PageHeader from '../shell/PageHeader';
+import MenuSelect from '../shell/MenuSelect';
 
 function failureOf(err) {
   const data = err.response?.data;
@@ -467,9 +468,12 @@ export default function ProjectDetail() {
           <fieldset disabled={scanning} className="grid md:grid-cols-5 gap-3 border-0 p-0 m-0 min-w-0">
           <input required placeholder={t('projects.endpointName')} className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <input required placeholder="https://api.example.com/v1/x" className="md:col-span-2 input" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />
-          <select className="input" value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>
-            {['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].map((m) => <option key={m}>{m}</option>)}
-          </select>
+          <MenuSelect
+            ariaLabel={form.method}
+            value={form.method}
+            onChange={(method) => setForm({ ...form, method })}
+            options={['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].map((method) => ({ value: method, label: method }))}
+          />
           <button className="btn-primary" disabled={scanning}>{t('projects.add')}</button>
           </fieldset>
         </form>

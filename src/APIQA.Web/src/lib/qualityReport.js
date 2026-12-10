@@ -8,23 +8,38 @@ const TTFB_MS = 500;
 
 let fontPromise;
 
+function encodeFont(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function loadFontFile(url) {
+  return fetch(url).then((response) => {
+    if (!response.ok) throw new Error('font');
+    return response.arrayBuffer();
+  }).then(encodeFont);
+}
+
 function loadFont() {
   if (!fontPromise) {
-    fontPromise = fetch('/fonts/DejaVuSans.ttf')
-      .then((response) => {
-        if (!response.ok) throw new Error('font');
-        return response.arrayBuffer();
-      })
-      .then((buffer) => {
-        const bytes = new Uint8Array(buffer);
-        let binary = '';
-        for (let i = 0; i < bytes.length; i += 0x8000) {
-          binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        }
-        return btoa(binary);
-      });
+    fontPromise = Promise.all([
+      loadFontFile('/fonts/DejaVuSans.ttf'),
+      loadFontFile('/fonts/DejaVuSans-Bold.ttf')
+    ]).then(([regular, bold]) => ({ regular, bold }));
   }
   return fontPromise;
+}
+
+function useReportFont(doc, font) {
+  doc.addFileToVFS('DejaVuSans.ttf', font.regular);
+  doc.addFileToVFS('DejaVuSans-Bold.ttf', font.bold);
+  doc.addFont('DejaVuSans.ttf', 'DejaVu', 'normal');
+  doc.addFont('DejaVuSans-Bold.ttf', 'DejaVu', 'bold');
+  doc.setFont('DejaVu');
 }
 
 function clamp01(value) {
@@ -222,7 +237,6 @@ async function loadTest(ctx) {
 
 function projectFacts(ctx, t, locale, run) {
   const project = ctx.selectedProject || {};
-  const endpoint = ctx.selectedEndpoint;
   const latest = ctx.latest || {};
   const gate = ctx.gate || {};
   const env = project.environment === 'internal'
@@ -245,7 +259,7 @@ function projectFacts(ctx, t, locale, run) {
     [t('report.ram'), project.serverRam || '—'],
     [t('report.os'), project.serverOs || '—'],
     [t('report.openApi'), project.openApiUrl || '—'],
-    [t('report.endpoint'), endpoint ? `${endpoint.method || ''} ${endpoint.name || endpoint.url || ''}`.trim() : '—'],
+    [t('report.apiCount'), String(ctx.summary?.scoredEndpoints || ctx.endpoints?.length || 0)],
     [t('report.testNumber'), run?.testNumber ? String(run.testNumber) : '—'],
     [t('report.startedAt'), stamp(startedAt)],
     [t('report.finishedAt'), stamp(finishedAt)],
@@ -278,19 +292,12 @@ function shift(now, was, lowerBetter, t, hasPrevious, wasText, digits) {
 export async function downloadQualityReport(ctx, t, locale) {
   const [font, run] = await Promise.all([loadFont(), loadTest(ctx)]);
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-  doc.addFileToVFS('DejaVuSans.ttf', font);
-  doc.addFont('DejaVuSans.ttf', 'DejaVu', 'normal');
-  doc.addFont('DejaVuSans.ttf', 'DejaVu', 'bold');
-  doc.setFont('DejaVu');
+  useReportFont(doc, font);
 
   const margin = 22;
   const contentWidth = doc.internal.pageSize.getWidth() - margin * 2;
   doc.setFontSize(13);
   doc.text(t('report.title'), margin, 26);
-  doc.setFontSize(8);
-  doc.setTextColor(80);
-  doc.text(ctx.selectedProject?.name || '', margin, 38);
-  doc.setTextColor(20);
 
   const facts = projectFacts(ctx, t, locale, run);
   const paired = [];
@@ -301,22 +308,24 @@ export async function downloadQualityReport(ctx, t, locale) {
   const valueWidth = contentWidth / 2 - labelWidth;
 
   autoTable(doc, {
-    startY: 44,
+    startY: 36,
     margin: { left: margin, right: margin, top: 16, bottom: 14 },
     theme: 'plain',
     styles: { font: 'DejaVu', fontSize: 8, cellPadding: 1.4, textColor: [20, 32, 48], overflow: 'ellipsize' },
     columnStyles: {
-      0: { cellWidth: labelWidth, textColor: [80, 90, 105] },
+      0: { cellWidth: labelWidth, fontStyle: 'bold', textColor: [20, 32, 48] },
       1: { cellWidth: valueWidth },
-      2: { cellWidth: labelWidth, textColor: [80, 90, 105] },
+      2: { cellWidth: labelWidth, fontStyle: 'bold', textColor: [20, 32, 48] },
       3: { cellWidth: valueWidth }
     },
     body: paired
   });
 
   const previous = previousSnapshot(ctx);
+  const beforeAt = previous?.measuredAt ? new Date(previous.measuredAt).toLocaleString(locale) : '';
+  const currentAt = ctx.latest?.measuredAt ? new Date(ctx.latest.measuredAt).toLocaleString(locale) : '—';
   const when = previous?.measuredAt
-    ? `${t('report.improvements')}: ${new Date(previous.measuredAt).toLocaleString(locale)} → ${ctx.latest?.measuredAt ? new Date(ctx.latest.measuredAt).toLocaleString(locale) : ''}`
+    ? `${t('report.improvements')}: ${t('report.was')} ${beforeAt} → ${t('report.current')} ${currentAt}`
     : t('report.noPrev');
   const noteY = doc.lastAutoTable.finalY + 10;
   doc.setFont('DejaVu');
@@ -327,11 +336,14 @@ export async function downloadQualityReport(ctx, t, locale) {
   doc.setTextColor(20);
 
   const wasBlocks = previous ? buildMetrics(previous, ctx.gate, t) : null;
+  const current = ctx.summary?.scoredEndpoints && ctx.summary.averageScores
+    ? { ...ctx.latest, scores: ctx.summary.averageScores, overallScore: ctx.summary.averageScore }
+    : ctx.latest;
   const group = (text) => ({ content: text, styles: { fillColor: [22, 63, 115], textColor: 255, fontStyle: 'bold' } });
   const body = [];
-  buildMetrics(ctx.latest, ctx.gate, t).forEach((block, index) => {
+  buildMetrics(current, ctx.gate, t).forEach((block, index) => {
     const was = wasBlocks?.[index];
-    const nowScore = num(ctx.latest?.scores?.[block.key]);
+    const nowScore = num(current?.scores?.[block.key]);
     const wasScore = previous ? num(previous.scores?.[block.key]) : null;
     const [wasCell, deltaCell, resultCell] = shift(nowScore, wasScore, false, t, Boolean(previous), was?.score, 1);
     body.push([
@@ -363,21 +375,98 @@ export async function downloadQualityReport(ctx, t, locale) {
     margin: { left: margin, right: margin, bottom: 14 },
     tableWidth: contentWidth,
     styles: { font: 'DejaVu', fontSize: 8, cellPadding: 1.5, overflow: 'ellipsize', valign: 'middle', textColor: [20, 32, 48] },
-    headStyles: { font: 'DejaVu', fontStyle: 'bold', fillColor: [15, 40, 72], textColor: 255, fontSize: 7, overflow: 'linebreak', cellPadding: 1.6 },
+    headStyles: { font: 'DejaVu', fontStyle: 'bold', fillColor: [15, 40, 72], textColor: 255, fontSize: 7, overflow: 'linebreak', cellPadding: 1.6, halign: 'center' },
     head: [[t('report.metric'), t('report.value'), t('report.weight'), t('report.contribution'), t('report.goal'), t('report.was'), t('report.delta'), t('report.result')]],
     body,
     columnStyles: {
-      0: { cellWidth: metricWidth, overflow: 'linebreak' },
-      1: { cellWidth: valueCol },
-      2: { cellWidth: weightCol },
-      3: { cellWidth: contributionCol },
-      4: { cellWidth: goalCol },
-      5: { cellWidth: wasCol },
-      6: { cellWidth: deltaCol },
-      7: { cellWidth: contentWidth - metricWidth - valueCol - weightCol - contributionCol - goalCol - wasCol - deltaCol }
+      0: { cellWidth: metricWidth, overflow: 'linebreak', halign: 'left' },
+      1: { cellWidth: valueCol, halign: 'center' },
+      2: { cellWidth: weightCol, halign: 'center' },
+      3: { cellWidth: contributionCol, halign: 'center' },
+      4: { cellWidth: goalCol, halign: 'center' },
+      5: { cellWidth: wasCol, halign: 'center' },
+      6: { cellWidth: deltaCol, halign: 'center' },
+      7: { cellWidth: contentWidth - metricWidth - valueCol - weightCol - contributionCol - goalCol - wasCol - deltaCol, halign: 'center' }
     }
   });
 
   const safe = String(ctx.selectedProject?.name || 'apiqa').replace(/[^\w\u0400-\u04FF.-]+/g, '_');
   doc.save(`${safe}-report.pdf`);
+}
+
+export async function downloadRunReport(run, project, gate, t, locale) {
+  const font = await loadFont();
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  useReportFont(doc, font);
+
+  const margin = 22;
+  const contentWidth = doc.internal.pageSize.getWidth() - margin * 2;
+  const stamp = (value) => (value ? new Date(value).toLocaleString(locale) : '—');
+  const kazakh = String(locale || '').toLowerCase().startsWith('kk');
+  const author = (kazakh ? (run.testerShortKz || run.testerShortRu) : (run.testerShortRu || run.testerShortKz))
+    || run.startedBy
+    || '—';
+  const scores = run.subScores || {};
+  const chars = withProjectWeights(gate);
+
+  doc.setFontSize(13);
+  doc.text(t('report.title'), margin, 26);
+  doc.setFontSize(8);
+  doc.setTextColor(80);
+  doc.text(project?.name || '', margin, 38);
+  doc.setTextColor(20);
+
+  const facts = [
+    [t('report.project'), project?.name || '—'],
+    [t('history.test'), run.testNumber ? String(run.testNumber) : '—'],
+    [t('report.startedAt'), stamp(run.createdAt)],
+    [t('report.finishedAt'), stamp(run.finishedAt)],
+    [t('report.tester'), author],
+    [t('report.score'), run.score == null ? '—' : fmt(run.score, 1)],
+    [t('report.threshold'), run.threshold == null ? '—' : fmt(run.threshold, 0)],
+    [t('report.verdict'), run.verdict || run.status || '—']
+  ];
+  const paired = [];
+  for (let i = 0; i < facts.length; i += 2) {
+    paired.push([facts[i][0], facts[i][1], facts[i + 1]?.[0] || '', facts[i + 1]?.[1] || '']);
+  }
+  const labelWidth = 102;
+  const valueWidth = contentWidth / 2 - labelWidth;
+  autoTable(doc, {
+    startY: 44,
+    margin: { left: margin, right: margin, top: 16, bottom: 14 },
+    theme: 'plain',
+    styles: { font: 'DejaVu', fontSize: 8, cellPadding: 1.4, textColor: [20, 32, 48], overflow: 'ellipsize' },
+    columnStyles: {
+      0: { cellWidth: labelWidth, textColor: [80, 90, 105] },
+      1: { cellWidth: valueWidth },
+      2: { cellWidth: labelWidth, textColor: [80, 90, 105] },
+      3: { cellWidth: valueWidth }
+    },
+    body: paired
+  });
+
+  const body = chars.map((item) => {
+    const score = num(scores[item.key]);
+    const contribution = score == null ? null : item.weight * score;
+    return [
+      t(`char.${item.key}`),
+      score == null ? '—' : fmt(score, 1),
+      `${(item.weight * 100).toFixed(0)}%`,
+      contribution == null ? '—' : fmt(contribution, 1)
+    ];
+  });
+  autoTable(doc, {
+    startY: doc.lastAutoTable.finalY + 12,
+    margin: { left: margin, right: margin, bottom: 14 },
+    tableWidth: contentWidth,
+    styles: { font: 'DejaVu', fontSize: 8, cellPadding: 1.5, overflow: 'ellipsize', valign: 'middle', textColor: [20, 32, 48] },
+    headStyles: { font: 'DejaVu', fontStyle: 'bold', fillColor: [15, 40, 72], textColor: 255, fontSize: 7, overflow: 'linebreak', cellPadding: 1.6 },
+    head: [[t('report.metric'), t('report.value'), t('report.weight'), t('report.contribution')]],
+    body
+  });
+
+  const safe = String(project?.name || 'apiqa').replace(/[^\w\u0400-\u04FF.-]+/g, '_');
+  const number = run.testNumber || 'run';
+  doc.save(`${safe}-test-${number}.pdf`);
 }

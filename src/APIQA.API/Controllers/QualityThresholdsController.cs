@@ -178,18 +178,67 @@ public static class QualityThresholdSeeder
 {
     public static async Task EnsureAsync(APIQADbContext db, CancellationToken ct = default)
     {
-        if (await db.QualityThresholdProfiles.AnyAsync(ct)) return;
-        var defaults = QualityGateConfig.Defaults(Guid.Empty);
-        db.QualityThresholdProfiles.Add(new QualityThresholdProfile
+        if (!await db.QualityThresholdProfiles.AnyAsync(x => x.Name == "Стандарт", ct))
         {
-            Name = "Стандарт",
-            PassThreshold = defaults.PassThreshold,
-            WarnThreshold = defaults.WarnThreshold,
-            MinSecurityScore = defaults.MinSecurityScore,
-            SlaP95Ms = defaults.SlaP95Ms,
-            SlaP50Ms = defaults.SlaP50Ms,
-            TargetRps = defaults.TargetRps
-        });
+            var defaults = QualityGateConfig.Defaults(Guid.Empty);
+            db.QualityThresholdProfiles.Add(new QualityThresholdProfile
+            {
+                Name = "Стандарт",
+                PassThreshold = defaults.PassThreshold,
+                WarnThreshold = defaults.WarnThreshold,
+                MinSecurityScore = defaults.MinSecurityScore,
+                SlaP95Ms = defaults.SlaP95Ms,
+                SlaP50Ms = defaults.SlaP50Ms,
+                TargetRps = defaults.TargetRps
+            });
+        }
+        var defaultsForInternal = QualityGateConfig.Defaults(Guid.Empty);
+        var internalProfile = await db.QualityThresholdProfiles
+            .FirstOrDefaultAsync(x => x.Name == QualityGateConfig.InternalProfileName, ct);
+        if (internalProfile is null)
+        {
+            internalProfile = new QualityThresholdProfile
+            {
+                Name = QualityGateConfig.InternalProfileName,
+                PassThreshold = QualityGateConfig.InternalPass,
+                WarnThreshold = QualityGateConfig.InternalWarn,
+                MinSecurityScore = defaultsForInternal.MinSecurityScore,
+                SlaP95Ms = defaultsForInternal.SlaP95Ms,
+                SlaP50Ms = defaultsForInternal.SlaP50Ms,
+                TargetRps = defaultsForInternal.TargetRps
+            };
+            db.QualityThresholdProfiles.Add(internalProfile);
+        }
+        else if (internalProfile.PassThreshold != QualityGateConfig.InternalPass
+                 || internalProfile.WarnThreshold != QualityGateConfig.InternalWarn)
+        {
+            internalProfile.PassThreshold = QualityGateConfig.InternalPass;
+            internalProfile.WarnThreshold = QualityGateConfig.InternalWarn;
+            internalProfile.UpdatedAt = DateTime.UtcNow;
+            var assigned = await db.Projects.Include(p => p.GateConfig)
+                .Where(p => p.QualityThresholdId == internalProfile.Id)
+                .ToListAsync(ct);
+            foreach (var project in assigned)
+                QualityThresholdsController.Copy(project, internalProfile);
+        }
         await db.SaveChangesAsync(ct);
+    }
+
+    public static async Task AssignForNewProjectAsync(
+        APIQADbContext db, Guid projectId, string? environment, Guid? chosenThresholdId, CancellationToken ct)
+    {
+        if (chosenThresholdId is Guid chosen)
+        {
+            await QualityThresholdStore.AssignAsync(db, projectId, chosen, ct);
+            return;
+        }
+        if (!QualityGateConfig.IsInternal(environment)) return;
+        await EnsureAsync(db, ct);
+        var profileId = await db.QualityThresholdProfiles
+            .Where(x => x.Name == QualityGateConfig.InternalProfileName)
+            .Select(x => (Guid?)x.Id)
+            .FirstOrDefaultAsync(ct);
+        if (profileId is Guid id)
+            await QualityThresholdStore.AssignAsync(db, projectId, id, ct);
     }
 }

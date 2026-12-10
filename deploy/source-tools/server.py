@@ -84,19 +84,33 @@ def analyze(source, token, open_api_url):
     else:
         repo = local_dir(source)
     try:
-        spec = find_spec(repo)
-        if spec is None and open_api_url.startswith("http"):
-            spec = download_spec(open_api_url, repo)
-            warnings.append("Spectral: файл спецификации в исходниках не найден, взят OpenAPI URL")
-        spectral = lint(spec) if spec else None
-        if spec is None:
-            warnings.append("Spectral: OpenAPI файл не найден")
-        diff = breaking(repo, spec) if spec else None
-        if spec and diff is None:
-            warnings.append("oasdiff: нет предыдущей версии спецификации")
-        secrets = scan_secrets(repo)
-        if secrets is None:
-            warnings.append("semgrep: проверка секретов не выполнена")
+        spec = None
+        spectral = None
+        diff = None
+        secrets = None
+        try:
+            spec = find_spec(repo)
+            if spec is None and open_api_url.startswith("http"):
+                spec = download_spec(open_api_url, repo)
+                warnings.append("Spectral: файл спецификации в исходниках не найден, взят OpenAPI URL")
+            if spec is None:
+                warnings.append("Spectral: OpenAPI файл не найден")
+            elif spec:
+                spectral = lint(spec)
+        except Exception as ex:
+            warnings.append("Spectral: " + str(ex)[:300])
+        try:
+            diff = breaking(repo, spec) if spec else None
+            if spec and diff is None:
+                warnings.append("oasdiff: нет предыдущей версии спецификации")
+        except Exception as ex:
+            warnings.append("oasdiff: " + str(ex)[:300])
+        try:
+            secrets = scan_secrets(repo)
+            if secrets is None:
+                warnings.append("semgrep: проверка секретов не выполнена")
+        except Exception as ex:
+            warnings.append("semgrep: " + str(ex)[:300])
         return {
             "spectral": spectral,
             "oasdiff": diff,

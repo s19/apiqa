@@ -1,9 +1,13 @@
+import { useLocation } from 'react-router-dom';
 import LanguageSwitcher from '../LanguageSwitcher';
 import UserMenu from '../UserMenu';
 import ProjectSwitcher from './ProjectSwitcher';
 import EndpointSelect from './EndpointSelect';
 
 export default function PageHeader({ title, subtitle, children }) {
+  const { pathname } = useLocation();
+  const onHome = pathname === '/';
+
   return (
     <header className="dashboard-header">
       <div>
@@ -12,8 +16,8 @@ export default function PageHeader({ title, subtitle, children }) {
       </div>
       <div className="header-actions">
         {children}
-        <ProjectSwitcher />
-        <EndpointSelect />
+        {onHome && <ProjectSwitcher />}
+        {onHome && <EndpointSelect />}
         <LanguageSwitcher />
         <UserMenu />
       </div>

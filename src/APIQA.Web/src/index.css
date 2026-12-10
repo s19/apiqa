@@ -481,7 +481,8 @@
 .sidebar nav a:hover, .sidebar nav button:hover {
   background: rgba(255, 255, 255, 0.05);
 }
-.sidebar nav img {
+.sidebar nav img,
+.sidebar nav a > svg {
   width: 24px;
   height: 24px;
   flex-shrink: 0;
@@ -602,14 +603,39 @@
 .log-delete:hover {
   background: #fee2e2;
 }
-.filter-bar select {
-  padding: 8px 12px;
-  border: 1px solid #bfdbfe;
-  border-radius: 8px;
-  background: #e2e8f0;
-  color: #163f73;
-  font: 600 14px Inter, sans-serif;
+.menu-select {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.menu-select-btn {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: left;
+}
+.menu-select-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.menu-select-menu {
+  position: fixed;
+  right: auto;
+  z-index: 40;
+  max-height: 280px;
+  overflow: auto;
+}
+.filter-bar .menu-select {
+  width: 240px;
+  max-width: 40vw;
+}
+.assign-col {
+  width: 33.333%;
+}
+.assign-col .menu-select {
+  width: 100%;
 }
 .login-error {
   color: #ef4444;
@@ -905,6 +931,10 @@
   background: #163f73;
   color: white;
   font: 600 12px Inter;
+}
+.refresh:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .header-actions .update-chip {
   padding: 6px 12px;
