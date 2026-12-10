@@ -2,6 +2,8 @@ bin/
 obj/
 .vs/
 .idea/
+.cursor/
+.serena/
 *.user
 *.suo
 .env
