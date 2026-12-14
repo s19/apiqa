@@ -28,4 +28,5 @@ public record QualityScoreBreakdown(
     double Documentation,
     double Portability,
     double Overall,
-    QualityStatus Status);
+    QualityStatus Status,
+    IReadOnlyList<string> Unmeasured);

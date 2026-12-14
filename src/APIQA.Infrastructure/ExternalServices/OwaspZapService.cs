@@ -63,12 +63,16 @@ public class OwaspZapService : ISecurityScanner
                 var key = $"projects/{apiName}/{started:yyyy-MM-dd}_{apiName}_zap.html";
                 result.ReportObjectKey = await _reports.UploadHtmlAsync("security-reports", key, html, ct);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _log.LogWarning(ex, "[ZAP] не удалось сохранить HTML-отчёт в MinIO");
             }
 
             return result;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception ex)
         {

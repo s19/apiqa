@@ -16,93 +16,86 @@ public class QualityScoreService : IQualityScoreService
     public QualityScoreService(ILogger<QualityScoreService> log) => _log = log;
 
     public record PerfMetrics(
-        double ErrorRate, double P95Ms, double SlaP95Ms, double P50Ms,
-        double SlaP50Ms, double ActualRps, double TargetRps, double TtfbMs);
+        double? ErrorRate, double? P95Ms, double SlaP95Ms, double? P50Ms,
+        double SlaP50Ms, double? ActualRps, double TargetRps, double? TtfbMs,
+        double? P99Ms = null);
 
     public record RelMetrics(
-        double Availability, double ErrorRate, double FaultTolerance,
-        double DataIntegrity, double MttrMinutes);
+        double? Availability, double? ErrorRate, double? FaultTolerance,
+        double? DataIntegrity, double? MttrMinutes, double? RunReliability = null);
 
     public record ScalMetrics(
-        double ThroughputScaling, double LatencyDegradation, double CpuUsage, double MemoryUsage);
+        double? ThroughputScaling, double? LatencyDegradation, double? CpuUsage, double? MemoryUsage);
 
     public record FuncMetrics(
-        double Completeness, double Correctness, double ContractConformance,
-        double HttpCompliance, double Idempotency = 0.0);
+        double? Completeness, double? Correctness, double? ContractConformance,
+        double? HttpCompliance, double? Idempotency = 0.0);
 
     public record SecMetrics(
         int CountHigh, int CountMedium, int CountLow, int CountInfo,
-        bool AuthEnforcementFailed = false,
-        bool TlsDisabled = false,
-        bool SensitiveDataExposed = false);
+        bool? AuthEnforcementFailed = false,
+        bool? TlsDisabled = false,
+        bool? SensitiveDataExposed = false,
+        int? HardcodedSecretsCount = null,
+        int? TotalChecks = null,
+        bool? AuthDeclared = null);
 
     public record CompMetrics(
-        double Interoperability, double BackwardCompatibility,
-        double OpenApiCompliance, double ContentNegotiation);
+        double? Interoperability, double? BackwardCompatibility,
+        double? OpenApiCompliance, double? ContentNegotiation);
 
     public record DocMetrics(
-        double OpenApiCoverage, double SchemaCompleteness,
-        double ErrorCodesCoverage, double ChangelogPresence, double ReadmePresence);
+        double? OpenApiCoverage, double? SchemaCompleteness,
+        double? ErrorCodesCoverage, double? ChangelogPresence, double? ReadmePresence);
 
     public record PortMetrics(
-        double Adaptability, double Installability, double Replaceability,
-        int HardcodedSecretsCount, int TotalChecks);
+        double? Adaptability, double? Installability, double? Replaceability);
 
     public static PerfMetrics BuildPerfMetrics(
-        double errorRate, double p95Ms, double p50Ms, double actualRps, double ttfbMs,
-        QualityGateConfig? config = null) =>
+        double? errorRate, double? p95Ms, double? p50Ms, double? actualRps, double? ttfbMs,
+        QualityGateConfig? config = null, double? p99Ms = null) =>
         new(errorRate, p95Ms, config?.SlaP95Ms ?? QualityGateConfig.DefaultSlaP95Ms,
             p50Ms, config?.SlaP50Ms ?? QualityGateConfig.DefaultSlaP50Ms,
-            actualRps, config?.TargetRps ?? QualityGateConfig.DefaultTargetRps, ttfbMs);
+            actualRps, config?.TargetRps ?? QualityGateConfig.DefaultTargetRps, ttfbMs, p99Ms);
 
-    public static double ComputePerf(PerfMetrics m)
+    public static double? ComputePerf(PerfMetrics m)
     {
-        var p95Ratio  = m.SlaP95Ms  > 0 ? m.P95Ms  / m.SlaP95Ms  : 1.0;
-        var p50Ratio  = m.SlaP50Ms  > 0 ? m.P50Ms  / m.SlaP50Ms  : 1.0;
-        var rpsRatio  = m.TargetRps > 0 ? m.ActualRps / m.TargetRps : 0.0;
-        var ttfbRatio = m.TtfbMs / 500.0;
-        var raw =
-            0.3000 * (1.0 - Clamp01(m.ErrorRate))
-          + 0.2500 * (1.0 - Clamp01(p95Ratio))
-          + 0.2000 * (1.0 - Clamp01(p50Ratio))
-          + 0.1500 * Clamp01(rpsRatio)
-          + 0.1000 * (1.0 - Clamp01(ttfbRatio));
-        return R4(raw * 100.0);
+        double? latency(double? value, double sla) =>
+            value is null || sla <= 0 ? null : 1.0 - Clamp01(value.Value / sla);
+        return Weighted(
+            (0.25, Unit(m.ErrorRate, v => 1.0 - Clamp01(v))),
+            (0.15, latency(m.P99Ms, m.SlaP95Ms)),
+            (0.20, latency(m.P95Ms, m.SlaP95Ms)),
+            (0.15, latency(m.P50Ms, m.SlaP50Ms)),
+            (0.15, m.ActualRps is null || m.TargetRps <= 0 ? null : Clamp01(m.ActualRps.Value / m.TargetRps)),
+            (0.10, Unit(m.TtfbMs, v => 1.0 - Clamp01(v / 500.0))));
     }
 
-    public static double ComputeRel(RelMetrics m)
+    public static double? ComputeRel(RelMetrics m)
     {
-        var raw =
-            0.4000 * Clamp01(m.Availability)
-          + 0.2000 * (1.0 - Clamp01(m.ErrorRate))
-          + 0.2000 * Clamp01(m.FaultTolerance)
-          + 0.2000 * Clamp01(m.DataIntegrity);
-        var score = raw * 100.0;
-        if (m.MttrMinutes > 30.0)
-            score -= 10.0;
-        return R4(Math.Clamp(score, 0.0, 100.0));
+        var score = Weighted(
+            (0.25, Unit(m.Availability, Clamp01)),
+            (0.20, Unit(m.RunReliability, Clamp01)),
+            (0.15, Unit(m.ErrorRate, v => 1.0 - Clamp01(v))),
+            (0.20, Unit(m.FaultTolerance, Clamp01)),
+            (0.20, Unit(m.DataIntegrity, Clamp01)));
+        if (score is null || m.MttrMinutes is not > 30.0)
+            return score;
+        return R4(Math.Clamp(score.Value - 10.0, 0.0, 100.0));
     }
 
-    public static double ComputeScal(ScalMetrics m)
-    {
-        var raw =
-            0.3500 * Clamp01(m.ThroughputScaling)
-          + 0.2500 * (1.0 - Clamp01(m.LatencyDegradation))
-          + 0.2000 * (1.0 - Clamp01(m.CpuUsage))
-          + 0.2000 * (1.0 - Clamp01(m.MemoryUsage));
-        return R4(raw * 100.0);
-    }
+    public static double? ComputeScal(ScalMetrics m) => Weighted(
+        (0.35, Unit(m.ThroughputScaling, Clamp01)),
+        (0.25, Unit(m.LatencyDegradation, v => 1.0 - Clamp01(v))),
+        (0.20, Unit(m.CpuUsage, v => 1.0 - Clamp01(v))),
+        (0.20, Unit(m.MemoryUsage, v => 1.0 - Clamp01(v))));
 
-    public static double ComputeFunc(FuncMetrics m)
-    {
-        var raw =
-            0.2500 * Clamp01(m.Completeness)
-          + 0.2500 * Clamp01(m.Correctness)
-          + 0.2000 * Clamp01(m.ContractConformance)
-          + 0.2000 * Clamp01(m.HttpCompliance)
-          + 0.1000 * Clamp01(m.Idempotency);
-        return R4(raw * 100.0);
-    }
+    public static double? ComputeFunc(FuncMetrics m) => Weighted(
+        (0.25, Unit(m.Completeness, Clamp01)),
+        (0.25, Unit(m.Correctness, Clamp01)),
+        (0.20, Unit(m.ContractConformance, Clamp01)),
+        (0.20, Unit(m.HttpCompliance, Clamp01)),
+        (0.10, Unit(m.Idempotency, Clamp01)));
 
     public static double ComputeSec(SecMetrics m)
     {
@@ -111,54 +104,56 @@ public class QualityScoreService : IQualityScoreService
           + m.CountMedium * 10.0
           + m.CountLow    *  3.0
           + m.CountInfo   *  0.5000
-          + (m.AuthEnforcementFailed ? 25.0 : 0.0)
-          + (m.TlsDisabled           ? 30.0 : 0.0)
-          + (m.SensitiveDataExposed  ? 20.0 : 0.0);
+          + (m.AuthEnforcementFailed == true ? 25.0 : 0.0)
+          + (m.TlsDisabled == true           ? 30.0 : 0.0)
+          + (m.SensitiveDataExposed == true  ? 20.0 : 0.0)
+          + SecretPenalty(m);
         return R4(Math.Max(0.0, 100.0 - penalty));
     }
 
-    public static double ComputeComp(CompMetrics m)
-    {
-        var raw =
-            0.3000 * Clamp01(m.Interoperability)
-          + 0.2500 * Clamp01(m.BackwardCompatibility)
-          + 0.2500 * Clamp01(m.OpenApiCompliance)
-          + 0.2000 * Clamp01(m.ContentNegotiation);
-        return R4(raw * 100.0);
-    }
+    public static double? ComputeComp(CompMetrics m) => Weighted(
+        (0.30, Unit(m.Interoperability, Clamp01)),
+        (0.25, Unit(m.BackwardCompatibility, Clamp01)),
+        (0.25, Unit(m.OpenApiCompliance, Clamp01)),
+        (0.20, Unit(m.ContentNegotiation, Clamp01)));
 
-    public static double ComputeDoc(DocMetrics m)
-    {
-        var raw =
-            0.4000 * Clamp01(m.OpenApiCoverage)
-          + 0.3000 * Clamp01(m.SchemaCompleteness)
-          + 0.2000 * Clamp01(m.ErrorCodesCoverage)
-          + 0.0500 * Clamp01(m.ChangelogPresence)
-          + 0.0500 * Clamp01(m.ReadmePresence);
-        return R4(raw * 100.0);
-    }
+    public static double? ComputeDoc(DocMetrics m) => Weighted(
+        (0.40, Unit(m.OpenApiCoverage, Clamp01)),
+        (0.30, Unit(m.SchemaCompleteness, Clamp01)),
+        (0.20, Unit(m.ErrorCodesCoverage, Clamp01)),
+        (0.05, Unit(m.ChangelogPresence, Clamp01)),
+        (0.05, Unit(m.ReadmePresence, Clamp01)));
 
-    public static double ComputePort(PortMetrics m)
+    public static double? ComputePort(PortMetrics m) => Weighted(
+        (0.375, Unit(m.Adaptability, Clamp01)),
+        (0.375, Unit(m.Installability, Clamp01)),
+        (0.25, Unit(m.Replaceability, Clamp01)));
+
+    private static double SecretPenalty(SecMetrics m)
     {
-        var secretsRatio = m.TotalChecks > 0
-            ? (double)m.HardcodedSecretsCount / m.TotalChecks
-            : (m.HardcodedSecretsCount > 0 ? 1.0 : 0.0);
-        var raw =
-            0.3000 * Clamp01(m.Adaptability)
-          + 0.3000 * Clamp01(m.Installability)
-          + 0.2000 * Clamp01(m.Replaceability)
-          + 0.2000 * (1.0 - Clamp01(secretsRatio));
-        return R4(raw * 100.0);
+        if (m.HardcodedSecretsCount is null && m.TotalChecks is null)
+            return 0;
+        var total = m.TotalChecks ?? 0;
+        var count = m.HardcodedSecretsCount ?? 0;
+        var ratio = total > 0 ? (double)count / total : count > 0 ? 1.0 : 0.0;
+        return 20.0 * Clamp01(ratio);
     }
 
     public static double ComputeQ(
-        double perf, double rel, double scal, double func,
-        double sec, double comp, double doc, double port,
+        double? perf, double? rel, double? scal, double? func,
+        double? sec, double? comp, double? doc, double? port,
         QualityGateConfig? config = null)
     {
         var w = config ?? QualityGateConfig.Defaults(Guid.Empty);
-        return R4(w.WeightPerf * perf + w.WeightRel * rel + w.WeightScal * scal + w.WeightFunc * func
-             + w.WeightSec * sec + w.WeightComp * comp + w.WeightDoc * doc + w.WeightPort * port);
+        return Weighted(
+            (w.WeightPerf, perf is null ? null : perf / 100.0),
+            (w.WeightRel, rel is null ? null : rel / 100.0),
+            (w.WeightScal, scal is null ? null : scal / 100.0),
+            (w.WeightFunc, func is null ? null : func / 100.0),
+            (w.WeightSec, sec is null ? null : sec / 100.0),
+            (w.WeightComp, comp is null ? null : comp / 100.0),
+            (w.WeightDoc, doc is null ? null : doc / 100.0),
+            (w.WeightPort, port is null ? null : port / 100.0)) ?? 0;
     }
 
     public readonly record struct GateDecision(
@@ -247,15 +242,42 @@ public class QualityScoreService : IQualityScoreService
         var compScore = ComputeComp(comp);
         var docScore  = ComputeDoc(doc);
         var portScore = ComputePort(port);
+        var unmeasured = new List<string>();
+        double Store(string name, double? score)
+        {
+            if (score is null)
+            {
+                unmeasured.Add(name);
+                return 0;
+            }
+            return score.Value;
+        }
+        var storedPerf = Store("performance", perfScore);
+        var storedRel = Store("reliability", relScore);
+        var storedScal = Store("scalability", scalScore);
+        var storedFunc = Store("functionality", funcScore);
+        var storedComp = Store("compatibility", compScore);
+        var storedDoc = Store("documentation", docScore);
+        var storedPort = Store("portability", portScore);
         var q = ComputeQ(perfScore, relScore, scalScore, funcScore, secScore, compScore, docScore, portScore, config);
-        var gate = DetermineGate(q, secScore, config);
+        var decision = EvaluateGate(q, secScore, config);
+        if (unmeasured.Count > 0 && decision.Status == QualityStatus.PASS)
+            decision = decision with
+            {
+                Status = QualityStatus.WARN,
+                Verdict = "Warning",
+                Passed = false,
+                BuildResult = "FAILURE",
+                GateReason = "not_measured"
+            };
+        var gate = decision.Status;
 
         _log.LogInformation(
-            "[Quality] Q={Q:F4} Gate={Gate} | Perf={Perf:F4} Rel={Rel:F4} Scal={Scal:F4} Func={Func:F4} Sec={Sec:F4} Comp={Comp:F4} Doc={Doc:F4} Port={Port:F4}",
+            "[Quality] Q={Q:F4} Gate={Gate} | Perf={Perf} Rel={Rel} Scal={Scal} Func={Func} Sec={Sec} Comp={Comp} Doc={Doc} Port={Port}",
             q, gate, perfScore, relScore, scalScore, funcScore, secScore, compScore, docScore, portScore);
 
         return new QualityScoreBreakdown(
-            perfScore, relScore, scalScore, funcScore, secScore, compScore, docScore, portScore, q, gate);
+            storedPerf, storedRel, storedScal, storedFunc, secScore, storedComp, storedDoc, storedPort, q, gate, unmeasured);
     }
 
     public static IReadOnlyDictionary<string, double> GetWeights(QualityGateConfig? config = null)
@@ -267,6 +289,19 @@ public class QualityScoreService : IQualityScoreService
             ["Functionality"] = w.WeightFunc, ["Security"] = w.WeightSec, ["Compatibility"] = w.WeightComp,
             ["Documentation"] = w.WeightDoc, ["Portability"] = w.WeightPort
         };
+    }
+
+    private static double? Unit(double? value, Func<double, double> map) =>
+        value is null ? null : map(value.Value);
+
+    private static double? Weighted(params (double Weight, double? Unit)[] parts)
+    {
+        var known = parts.Where(p => p.Unit is not null).ToArray();
+        if (known.Length == 0) return null;
+        var sum = known.Sum(p => p.Weight);
+        if (sum <= 0) return null;
+        var raw = known.Sum(p => (p.Weight / sum) * Clamp01(p.Unit!.Value));
+        return R4(raw * 100.0);
     }
 
     private static double Clamp01(double v) => Math.Clamp(v, 0.0, 1.0);

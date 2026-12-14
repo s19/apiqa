@@ -10,12 +10,18 @@ public class AssessmentRunWorker : BackgroundService
 {
     private readonly IServiceScopeFactory _scopes;
     private readonly AssessmentRunQueue _queue;
+    private readonly RunCancellationRegistry _cancel;
     private readonly ILogger<AssessmentRunWorker> _log;
 
-    public AssessmentRunWorker(IServiceScopeFactory scopes, AssessmentRunQueue queue, ILogger<AssessmentRunWorker> log)
+    public AssessmentRunWorker(
+        IServiceScopeFactory scopes,
+        AssessmentRunQueue queue,
+        RunCancellationRegistry cancel,
+        ILogger<AssessmentRunWorker> log)
     {
         _scopes = scopes;
         _queue = queue;
+        _cancel = cancel;
         _log = log;
     }
 
@@ -35,15 +41,24 @@ public class AssessmentRunWorker : BackgroundService
 
         await foreach (var id in _queue.ReadAllAsync(stoppingToken))
         {
+            using var runStop = _cancel.Track(id, stoppingToken);
             try
             {
                 using var scope = _scopes.CreateScope();
                 var svc = scope.ServiceProvider.GetRequiredService<AssessmentRunService>();
-                await svc.ProcessAsync(id, stoppingToken);
+                await svc.ProcessAsync(id, runStop.Token);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
             }
             catch (Exception ex)
             {
                 _log.LogError(ex, "прогон {Id} упал", id);
+            }
+            finally
+            {
+                _cancel.Release(id);
             }
         }
     }

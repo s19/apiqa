@@ -17,9 +17,9 @@ public class SourceToolsService : ISourceAnalyzer
         _base = (cfg["SourceTools:BaseUrl"] ?? "http://source-tools:6570").TrimEnd('/');
     }
 
-    public async Task<SourceToolsResult> AnalyzeAsync(string source, string? openApiUrl, CancellationToken ct = default)
+    public async Task<SourceToolsResult> AnalyzeAsync(string source, string? openApiUrl, string? username, string? password, CancellationToken ct = default, string? localSource = null)
     {
-        using var resp = await _http.PostAsJsonAsync($"{_base}/analyze", new { source, openApiUrl }, ct);
+        using var resp = await _http.PostAsJsonAsync($"{_base}/analyze", new { source, openApiUrl, username, password, localSource }, ct);
         var text = await resp.Content.ReadAsStringAsync(ct);
         if (!resp.IsSuccessStatusCode)
             throw new DomainException(Error(text) ?? $"проверка исходников не выполнена: {(int)resp.StatusCode}");
@@ -28,6 +28,7 @@ public class SourceToolsService : ISourceAnalyzer
         var spectral = Child(root, "spectral");
         var diff = Child(root, "oasdiff");
         var semgrep = Child(root, "semgrep");
+        var adaptability = Child(root, "adaptability");
         var warnings = new List<string>();
         if (root.TryGetProperty("warnings", out var list) && list.ValueKind == JsonValueKind.Array)
         {
@@ -52,7 +53,15 @@ public class SourceToolsService : ISourceAnalyzer
             Secrets(semgrep),
             Num(root, "changelog"),
             Num(root, "readme"),
-            warnings);
+            warnings,
+            root.TryGetProperty("replaceability", out var replaceability) && replaceability.TryGetDouble(out _),
+            Num(root, "replaceability"),
+            root.TryGetProperty("installability", out var installability) && installability.TryGetDouble(out _),
+            Num(root, "installability"),
+            adaptability is not null,
+            Num(adaptability, "score"),
+            Images(adaptability),
+            Flags(root, "replaceabilityChecks"));
     }
 
     private static JsonElement? Child(JsonElement root, string name) =>
@@ -82,6 +91,28 @@ public class SourceToolsService : ISourceAnalyzer
         return list.EnumerateArray().Select(item => new SourceSecret(
             Str(item, "file"),
             item.TryGetProperty("line", out var line) && line.TryGetInt32(out var number) ? number : null)).ToList();
+    }
+
+    private static IReadOnlyDictionary<string, bool>? Flags(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Object)
+            return null;
+        var map = new Dictionary<string, bool>();
+        foreach (var prop in value.EnumerateObject())
+        {
+            if (prop.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                map[prop.Name] = prop.Value.GetBoolean();
+        }
+        return map.Count == 0 ? null : map;
+    }
+
+    private static IReadOnlyList<ImagePin> Images(JsonElement? adaptability)
+    {
+        if (adaptability is not JsonElement value || !value.TryGetProperty("images", out var list) || list.ValueKind != JsonValueKind.Array)
+            return [];
+        return list.EnumerateArray().Select(item => new ImagePin(
+            Str(item, "name"),
+            item.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True)).ToList();
     }
 
     private static string? Str(JsonElement item, string name) =>

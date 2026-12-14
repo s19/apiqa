@@ -21,6 +21,11 @@ public class RunsController : ControllerBase
     public async Task<IActionResult> Get(Guid id, CancellationToken ct) =>
         Ok(await _runs.GetAsync(id, ct));
 
+    [Authorize(Policy = "Write")]
+    [HttpPost("/api/runs/{id:guid}/stop")]
+    public async Task<IActionResult> Stop(Guid id, CancellationToken ct) =>
+        Ok(await _runs.CancelAsync(id, ct));
+
     [Authorize(Policy = "Ci")]
     [HttpPost("/api/pipeline/assess")]
     public async Task<IActionResult> PipelineAssess([FromBody] PipelineAssessRequest req, CancellationToken ct)

@@ -10,6 +10,11 @@ public static class SchemaPatch
             ALTER TABLE projects ADD COLUMN IF NOT EXISTS environment varchar(64);
             ALTER TABLE projects ADD COLUMN IF NOT EXISTS team varchar(128);
             ALTER TABLE projects ADD COLUMN IF NOT EXISTS base_url varchar(1024);
+            ALTER TABLE projects ADD COLUMN IF NOT EXISTS second_base_url varchar(1024) NOT NULL DEFAULT '';
+            ALTER TABLE projects ADD COLUMN IF NOT EXISTS allow_http boolean NOT NULL DEFAULT false;
+            ALTER TABLE projects ADD COLUMN IF NOT EXISTS local_source_path varchar(1024) NOT NULL DEFAULT '';
+            ALTER TABLE projects ADD COLUMN IF NOT EXISTS gitlab_username varchar(255) NOT NULL DEFAULT '';
+            ALTER TABLE projects ADD COLUMN IF NOT EXISTS gitlab_password_protected text NOT NULL DEFAULT '';
             ALTER TABLE projects ADD COLUMN IF NOT EXISTS open_api_url varchar(1024);
 
             CREATE TABLE IF NOT EXISTS target_auth (

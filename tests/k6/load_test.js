@@ -207,7 +207,7 @@ export function handleSummary(d) {
            faultTolerance: rate(d, 'm_fault_tolerance'), dataIntegrity: rate(d, 'm_data_integrity') },
     scal: {
       throughputScaling: stages.low.rps > 0 ? cl((stages.high.rps / stages.low.rps) / (VUS.high / VUS.low)) : null,
-      latencyDegradation: stages.high.p95 > 0 ? cl(stages.low.p95 / stages.high.p95) : null,
+      latencyDegradation: stages.low.p95 > 0 ? cl((stages.high.p95 - stages.low.p95) / stages.low.p95) : null,
     },
     func: { completeness: rate(d, 'm_documented_status'), correctness: rate(d, 'm_correct'),
             contractConformance: rate(d, 'm_contract'), httpCompliance: rate(d, 'm_http_compliance'),

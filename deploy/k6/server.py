@@ -37,6 +37,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             latency = run_k6("latency", url, method, body)
             load = run_k6("load", url, method, body)
+            stages = run_k6("stages", url, method, body, 40)
             func = run_k6("func", url, method, body)
         except Exception as ex:
             self._json(502, {"error": str(ex)})
@@ -44,9 +45,15 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {
             "p50Ms": metric(latency, "http_req_duration", "med"),
             "p95Ms": metric(latency, "http_req_duration", "p(95)"),
+            "p99Ms": metric_or_none(latency, "http_req_duration", "p(99)"),
             "ttfbMs": metric(latency, "http_req_waiting", "med"),
             "errorRate": metric(latency, "http_req_failed", "rate"),
             "rps": metric(load, "http_reqs", "rate"),
+            "stages": {
+                "low": stage_point(stages, "low", 1),
+                "mid": stage_point(stages, "mid", 4),
+                "high": stage_point(stages, "high", 8),
+            },
             "func": {
                 "completeness": rate(load, "m_documented_status"),
                 "correctness": rate(load, "m_correct"),
@@ -90,7 +97,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
 
-def run_k6(phase, url, method, body):
+def run_k6(phase, url, method, body, timeout=45):
     env = os.environ.copy()
     env.update({
         "TARGET_URL": url,
@@ -108,7 +115,7 @@ def run_k6(phase, url, method, body):
             env=env,
             capture_output=True,
             text=True,
-            timeout=45,
+            timeout=timeout,
         )
         if proc.returncode not in (0, 99) or not os.path.exists(summary):
             detail = (proc.stderr or proc.stdout or "k6 завершился с ошибкой").strip()
@@ -147,13 +154,28 @@ def combined_rate(left, right, name):
 
 
 def metric(summary, name, key):
+    value = metric_or_none(summary, name, key)
+    return 0.0 if value is None else value
+
+
+def metric_or_none(summary, name, key):
     values = summary.get("metrics", {}).get(name, {})
     if isinstance(values, dict) and "values" in values:
         values = values["values"]
+    if not isinstance(values, dict) or values.get(key) is None:
+        return None
     try:
-        return float(values.get(key) or 0)
-    except (TypeError, ValueError, AttributeError):
-        return 0.0
+        return float(values.get(key))
+    except (TypeError, ValueError):
+        return None
+
+
+def stage_point(summary, name, vus):
+    count = metric_or_none(summary, f"stage_{name}_reqs", "count")
+    p95 = metric_or_none(summary, f"stage_{name}", "p(95)")
+    if count is None or p95 is None:
+        return None
+    return {"rps": count / 6.0, "p95Ms": p95, "vus": vus}
 
 
 def clamp(value, low, high, default):

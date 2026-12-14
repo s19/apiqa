@@ -52,7 +52,8 @@ export const projectsApi = {
   listRuns: (id) => api.get(`/api/projects/${id}/runs`),
   listLogs: (id) => api.get(`/api/projects/${id}/response-logs`),
   deleteLog: (id, logId) => api.delete(`/api/projects/${id}/response-logs/${logId}`),
-  getRun: (runId) => api.get(`/api/runs/${runId}`)
+  getRun: (runId) => api.get(`/api/runs/${runId}`),
+  stopRun: (runId) => api.post(`/api/runs/${runId}/stop`)
 };
 
 export const qualityScoresApi = {

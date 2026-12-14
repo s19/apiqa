@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddScoped<EvaluateProjectUseCase>();
         services.AddScoped<RunSecurityScanUseCase>();
         services.AddSingleton<AssessmentRunQueue>();
+        services.AddSingleton<RunCancellationRegistry>();
         services.AddScoped<AssessmentRunService>();
         return services;
     }

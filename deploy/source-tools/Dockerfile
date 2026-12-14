@@ -10,6 +10,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && chmod +x /usr/local/bin/oasdiff \
     && rm /tmp/oasdiff.tgz
 WORKDIR /app
-COPY server.py .
+COPY server.py .spectral.yaml ./
 EXPOSE 6570
 CMD ["python3", "server.py"]

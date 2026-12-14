@@ -1,5 +1,7 @@
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using APIQA.Domain.Enums;
 using APIQA.Application.DTOs;
 using APIQA.Application.Interfaces;
 using APIQA.Application.Options;
@@ -34,6 +36,7 @@ public class EvaluateProjectUseCase
     private readonly ISourceAnalyzer _sources;
     private readonly IResponseLogRepository _logs;
     private readonly IHostResourceProbe _hostProbe;
+    private readonly IMetricsCollector _prom;
     private readonly AssessmentOptions _opt;
 
     public EvaluateProjectUseCase(
@@ -54,6 +57,7 @@ public class EvaluateProjectUseCase
         ISourceAnalyzer sources,
         IResponseLogRepository logs,
         IHostResourceProbe hostProbe,
+        IMetricsCollector prom,
         AssessmentOptions opt)
     {
         _projects = projects;
@@ -73,6 +77,7 @@ public class EvaluateProjectUseCase
         _sources = sources;
         _logs = logs;
         _hostProbe = hostProbe;
+        _prom = prom;
         _opt = opt;
     }
 
@@ -111,10 +116,21 @@ public class EvaluateProjectUseCase
         var baseUrl = First(req.BaseUrl, project.BaseUrl);
         if (!string.IsNullOrWhiteSpace(openApi) || !string.IsNullOrWhiteSpace(baseUrl))
         {
-            spec = await LoadSpec(openApi, baseUrl, creds, ct);
-            warnings.AddRange(spec.Warnings);
-            await UpsertEndpoints(project, spec.Operations, ct);
-            project = await _projects.GetWithEndpointsAsync(project.Id, ct) ?? project;
+            try
+            {
+                spec = await LoadSpec(openApi, baseUrl, creds, ct);
+                warnings.AddRange(spec.Warnings);
+                await UpsertEndpoints(project, spec.Operations, ct);
+                project = await _projects.GetWithEndpointsAsync(project.Id, ct) ?? project;
+            }
+            catch (DomainException ex) when (ex.Message.Contains("yaml", StringComparison.OrdinalIgnoreCase)
+                                             || ex.Message.Contains("не JSON", StringComparison.Ordinal))
+            {
+                warnings.Add("OpenAPI не JSON, проверка пропущена");
+                notMeasured.Add("doc.openApiCoverage");
+                notMeasured.Add("doc.schemaCompleteness");
+                notMeasured.Add("doc.errorCodesCoverage");
+            }
         }
 
         var allActive = (project.ApiEndpoints ?? []).Where(e => e.IsActive).ToList();
@@ -138,26 +154,48 @@ public class EvaluateProjectUseCase
         var sshSample = req.CpuUsage is null || req.MemoryUsage is null
             ? await ReadSshResourcesAsync(project, warnings, ct)
             : null;
-        var cpu = req.CpuUsage ?? sshSample?.Cpu ?? _opt.AssumedCpuUsage;
-        var mem = req.MemoryUsage ?? sshSample?.Memory ?? _opt.AssumedMemoryUsage;
-        if (req.CpuUsage is null && sshSample is null) { warnings.Add("scal.cpuUsage: нет замера стенда"); notMeasured.Add("scal.cpuUsage"); }
-        if (req.MemoryUsage is null && sshSample is null) { warnings.Add("scal.memoryUsage: нет замера стенда"); notMeasured.Add("scal.memoryUsage"); }
-        notMeasured.AddRange(["port.adaptability", "port.installability", "doc.changelogPresence", "doc.readmePresence", "rel.mttr"]);
+        double? cpu = req.CpuUsage ?? sshSample?.Cpu;
+        double? mem = req.MemoryUsage ?? sshSample?.Memory;
+        if (cpu is null) { warnings.Add("scal.cpuUsage: нет замера стенда"); notMeasured.Add("scal.cpuUsage"); }
+        if (mem is null) { warnings.Add("scal.memoryUsage: нет замера стенда"); notMeasured.Add("scal.memoryUsage"); }
+        if (project.AllowHttp)
+            warnings.Add("sec.tls: тестовый сервер, штраф за отсутствие HTTPS не применяется");
 
         SourceToolsResult? sourceTools = null;
-        if (req.Metrics is null && !string.IsNullOrWhiteSpace(project.SourceLocation))
+        var localSource = project.LocalSourcePath?.Trim();
+        var remoteSource = project.SourceLocation?.Trim();
+        var remoteIsGit = remoteSource is not null
+            && (remoteSource.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                || remoteSource.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+        var sourcePath = remoteIsGit ? remoteSource : localSource;
+        if (req.Metrics is null && !string.IsNullOrWhiteSpace(sourcePath))
         {
             try
             {
-                sourceTools = await _sources.AnalyzeAsync(project.SourceLocation, openApi, ct);
+                var gitlabPassword = remoteIsGit ? _secrets.Unprotect(project.GitlabPasswordProtected) : null;
+                var gitlabUser = remoteIsGit ? project.GitlabUsername : null;
+                sourceTools = await _sources.AnalyzeAsync(sourcePath, openApi, gitlabUser, gitlabPassword, ct, remoteIsGit ? localSource : null);
                 warnings.AddRange(sourceTools.Warnings);
-                notMeasured.Remove("doc.changelogPresence");
-                notMeasured.Remove("doc.readmePresence");
+                if (!sourceTools.SemgrepRan)
+                    notMeasured.Add("sec.secrets");
+                if (!sourceTools.ConfigChecked)
+                    notMeasured.Add("port.replaceability");
+                if (!sourceTools.InstallabilityChecked)
+                    notMeasured.Add("port.installability");
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 warnings.Add("исходники: " + ex.Message);
+                sourceTools = null;
             }
+        }
+        if (req.Metrics is null && sourceTools is null)
+        {
+            notMeasured.Add("doc.changelogPresence");
+            notMeasured.Add("doc.readmePresence");
+            notMeasured.Add("port.replaceability");
+            notMeasured.Add("sec.secrets");
+            notMeasured.Add("port.installability");
         }
 
         SecIn? measuredSec = null;
@@ -176,6 +214,18 @@ public class EvaluateProjectUseCase
         }
         else if (req.Metrics is null)
             warnings.Add("sec: ZAP не вызывался в этом прогоне — штрафы 0");
+
+        double? installability = req.Metrics is null && sourceTools is { InstallabilityChecked: true }
+            ? sourceTools.Installability
+            : null;
+
+        (double? P99Ms, double? ErrorRate) prom = (null, null);
+        if (req.Metrics is null)
+        {
+            prom = await _prom.QueryQualityAsync(ct);
+            if (prom.P99Ms is null && prom.ErrorRate is null)
+                notMeasured.Add("perf.prometheus");
+        }
 
         QualityResultDto? last = null;
         var assessed = new List<ApiEndpoint>();
@@ -196,9 +246,19 @@ public class EvaluateProjectUseCase
                     var perf = await _k6.MeasureAsync(
                         ep.Method, ep.Url, Authorization(creds),
                         _opt.LatencySamples, _opt.DefaultRequests, _opt.DefaultConcurrency, timeout.Token);
-                    var sample = await _probe.ProbeAsync(ep.Method, ep.Url, creds.User, creds.Password, timeout.Token, creds.Bearer);
+                    var (sample, availability, runReliability) = await RepeatAsync(ep, creds, activeGate.SlaP95Ms, timeout.Token);
                     var bogus = await _probe.ProbeAsync("GET", ep.Url.TrimEnd('/') + "/__apiqa_missing", creds.User, creds.Password, timeout.Token, creds.Bearer);
-                    opt = BuildFromProbe(new LatencyReading(perf.P50Ms, perf.P95Ms, perf.TtfbMs, sample), bogus, spec, warnings, cpu, mem, measuredSec, perf.Rps, perf.ErrorRate, sourceTools, perf.Func);
+                    var negotiation = await _probe.ProbeAsync(
+                        ep.Method, ep.Url, creds.User, creds.Password, timeout.Token, creds.Bearer,
+                        new Dictionary<string, string> { ["Accept"] = "application/x-unsupported" });
+                    var secFlags = await SecurityFlags(ep, spec, sample, project.AllowHttp, timeout.Token);
+                    if (secFlags.Auth is null) notMeasured.Add("sec.authEnforcement");
+                    if (secFlags.Leak is null) notMeasured.Add("sec.sensitiveData");
+                    opt = BuildFromProbe(
+                        new LatencyReading(perf.P50Ms, perf.P95Ms, perf.TtfbMs, sample), bogus, negotiation,
+                        availability, runReliability, Blend(perf.P99Ms, prom.P99Ms), Blend(perf.ErrorRate, prom.ErrorRate),
+                        perf.Stages, ScaleOf(perf.Stages, activeGate.SlaP95Ms), spec, warnings, notMeasured,
+                        cpu, mem, measuredSec, secFlags, perf.Rps, sourceTools, perf.Func, installability, project.AllowHttp);
                 }
                 last = await _assess.ExecuteAsync(ep.Id, opt, timeout.Token);
                 assessed.Add(ep);
@@ -206,6 +266,8 @@ public class EvaluateProjectUseCase
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && last is not null)
         {
+            if (ct.IsCancellationRequested)
+                throw;
             warnings.Add("замер k6 остановлен по лимиту времени, посчитаны уже опрошенные эндпоинты");
         }
 
@@ -234,6 +296,8 @@ public class EvaluateProjectUseCase
             Math.Round(sumPerf / n, 2), Math.Round(sumRel / n, 2), Math.Round(sumScal / n, 2), Math.Round(sumFunc / n, 2),
             Math.Round(sumSec / n, 2), Math.Round(sumComp / n, 2), Math.Round(sumDoc / n, 2), Math.Round(sumPort / n, 2));
         var gate = EvaluateGate(overall, sec, activeGate, req.FailOnWarn);
+        if (gate.Status == QualityStatus.PASS && notMeasured.Any(item => item.StartsWith("group.")))
+            gate = new GateDecision(QualityStatus.WARN, "Warning", false, req.FailOnWarn ? "FAILURE" : "UNSTABLE", "not_measured", gate.PassThreshold, gate.WarnThreshold);
         return new EvaluateProjectResult(
             project.Id, overall, recommended, gate.Verdict, gate.Passed,
             assessed.Count, scores.Count, averaged, warnings.Distinct().ToList(),
@@ -422,54 +486,191 @@ public class EvaluateProjectUseCase
         }).ToList()
     };
 
+    private async Task<(ProbeSample Sample, double Availability, double RunReliability)> RepeatAsync(
+        ApiEndpoint ep, (string? User, string? Password, string? Bearer) creds, int slaMs, CancellationToken ct)
+    {
+        ProbeSample? sample = null;
+        var success = 0;
+        var withinSla = 0;
+        for (var i = 0; i < 10; i++)
+        {
+            var probe = await _probe.ProbeAsync(ep.Method, ep.Url, creds.User, creds.Password, ct, creds.Bearer, captureBody: i == 0);
+            sample ??= probe;
+            if (!probe.Success) continue;
+            success++;
+            if (probe.DurationMs <= slaMs) withinSla++;
+        }
+        sample ??= new ProbeSample(0, 0, false, null, "нет ответа");
+        return (sample, success / 10.0, withinSla / 10.0);
+    }
+
+    private async Task<(bool? Auth, bool? AuthDeclared, bool? Tls, bool? Leak)> SecurityFlags(
+        ApiEndpoint ep, DiscoveredSpec? spec, ProbeSample sample, bool allowHttp, CancellationToken ct)
+    {
+        bool? tls = null;
+        if (Uri.TryCreate(ep.Url, UriKind.Absolute, out var uri))
+        {
+            if (uri.Scheme == Uri.UriSchemeHttp && !allowHttp) tls = true;
+            else if (uri.Scheme == Uri.UriSchemeHttps && sample.Success) tls = false;
+        }
+        bool? auth = null;
+        bool? authDeclared = null;
+        var operation = spec?.Operations.FirstOrDefault(o => SameOperation(o, ep));
+        var anon = await _probe.ProbeAsync(ep.Method, ep.Url, null, null, ct);
+        if (anon.StatusCode is 401 or 403)
+        {
+            auth = false;
+            authDeclared = true;
+        }
+        else if (anon.StatusCode is >= 200 and < 300)
+        {
+            auth = operation?.RequiresSecurity == true;
+            authDeclared = operation?.RequiresSecurity == true;
+        }
+        else if (sample.Success && anon.StatusCode > 0)
+        {
+            auth = false;
+            authDeclared = true;
+        }
+        var leak = sample.Body is null ? (bool?)null : Sensitive(sample.Body);
+        return (auth, authDeclared, tls, leak);
+    }
+
+    private static bool SameOperation(DiscoveredOperation operation, ApiEndpoint endpoint) =>
+        string.Equals(operation.Method, endpoint.Method, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(PathOf(operation.Url), PathOf(endpoint.Url), StringComparison.OrdinalIgnoreCase);
+
+    private static string PathOf(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return "";
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            return uri.AbsolutePath.TrimEnd('/');
+        var path = url.Trim();
+        var query = path.IndexOf('?');
+        if (query >= 0) path = path[..query];
+        return path.TrimEnd('/');
+    }
+
+    private static bool Sensitive(string body) =>
+        Regex.IsMatch(body, @"(?i)(""password""|""token""|""secret""|""access_token"")\s*:\s*""[^""]{4,}""")
+        || Regex.IsMatch(body, @"\d{12}");
+
+    private static double? Blend(double? left, double? right) =>
+        right is null ? left : left is null ? right : (left.Value + right.Value) / 2.0;
+
+    private static (double? Scale, double? Degradation, int? Saturation) ScaleOf(K6Stages? stages, int slaMs)
+    {
+        if (stages is null) return (null, null, null);
+        var scale = stages.Low.Rps > 0 && stages.Low.Vus > 0 && stages.High.Vus > 0
+            ? Math.Clamp((stages.High.Rps / stages.Low.Rps) / (stages.High.Vus / (double)stages.Low.Vus), 0, 1)
+            : (double?)null;
+        var degradation = stages.Low.P95Ms > 0
+            ? Math.Clamp((stages.High.P95Ms - stages.Low.P95Ms) / stages.Low.P95Ms, 0, 1)
+            : (double?)null;
+        int? saturation = null;
+        var steps = new[] { stages.Low, stages.Mid, stages.High };
+        double? previous = null;
+        for (var i = 0; i < steps.Length; i++)
+        {
+            var gain = steps[i].Vus <= 0 ? 0 : steps[i].Rps / steps[i].Vus;
+            if (steps[i].P95Ms > slaMs || (previous is not null && gain < previous.Value * 0.5))
+            {
+                saturation = i + 1;
+                break;
+            }
+            previous = gain;
+        }
+        return (scale, degradation, saturation);
+    }
+
     private static AssessmentOptionsRequest BuildFromProbe(
-        LatencyReading latency, ProbeSample missing, DiscoveredSpec? spec, List<string> warnings, double cpu, double mem, SecIn? sec, double rps, double errorRate, SourceToolsResult? source, K6Func? func = null)
+        LatencyReading latency, ProbeSample missing, ProbeSample negotiation,
+        double availability, double runReliability, double? p99, double? errorRate,
+        K6Stages? stages, (double? Scale, double? Degradation, int? Saturation) scale,
+        DiscoveredSpec? spec, List<string> warnings, List<string> notMeasured,
+        double? cpu, double? mem, SecIn? sec, (bool? Auth, bool? AuthDeclared, bool? Tls, bool? Leak) flags,
+        double rps, SourceToolsResult? source, K6Func? func, double? installability, bool testServer)
     {
         var sample = latency.Sample;
         var ok = sample.Success ? 1.0 : 0.0;
-        var err = Math.Clamp(errorRate, 0, 1);
+        var err = errorRate is null ? (double?)null : Math.Clamp(errorRate.Value, 0, 1);
         var httpOk = missing.StatusCode is 404 or 405 or 401 or 403 ? 1.0 : 0.0;
         var json = string.Equals(sample.ContentType, "application/json", StringComparison.OrdinalIgnoreCase) ? 1.0 : ok;
-        warnings.Add("perf: p50, p95, TTFB и RPS измерены k6");
+        var negotiated = negotiation.StatusCode is 406 or 415 ? 1.0 : 0.0;
+        warnings.Add("perf: p50, p95, p99, TTFB и RPS измерены k6");
         if (func is { Completeness: not null } or { Correctness: not null } or { ContractConformance: not null } or { HttpCompliance: not null } or { Idempotency: not null })
             warnings.Add("func: полнота, правильность, контракт, HTTP и идемпотентность измерены k6");
-        warnings.Add("scal.throughputScaling: одиночный зонд, линейность не измерена");
+        if (stages is null)
+        {
+            warnings.Add("scal: ступени нагрузки не измерены");
+            notMeasured.Add("scal.throughputScaling");
+            notMeasured.Add("scal.latencyDegradation");
+        }
         if (source is null)
-            warnings.Add("port.*: репозиторий целевого API недоступен при проверке с дашборда");
-        var doc = spec?.Documentation ?? new DocIn(0, 0, 0, 0, 0);
+            warnings.Add("port: репозиторий целевого API недоступен, внешняя конфигурация и секреты не измерены");
+        var doc = spec?.Documentation ?? new DocIn(null, null, null, null, null);
         if (source is not null)
             doc = doc with { ChangelogPresence = source.Changelog, ReadmePresence = source.Readme };
-        var compliance = source is { SpectralRan: true } ? source.OpenApiCompliance : 1;
-        var backward = source is { OasdiffRan: true } ? source.BackwardCompatibility : 1;
-        var secrets = source is { SemgrepRan: true } ? source.SecretCount : 0;
-        var files = source is { SemgrepRan: true } ? source.FilesChecked : 1;
+        double? compliance = source is { SpectralRan: true } ? source.OpenApiCompliance : null;
+        double? backward = source is { OasdiffRan: true } ? source.BackwardCompatibility : null;
+        if (compliance is null) notMeasured.Add("comp.openApiCompliance");
+        if (backward is null) notMeasured.Add("comp.backwardCompatibility");
+        int? secrets = source is { SemgrepRan: true } ? source.SecretCount : null;
+        int? files = source is { SemgrepRan: true } ? source.FilesChecked : null;
+        double? replaceability = source is { ConfigChecked: true } ? source.Replaceability : null;
+        double? adaptability = source is { AdaptabilityChecked: true } ? source.Adaptability : null;
+        if (adaptability is null) notMeasured.Add("port.adaptability");
         var metrics = new AssessmentMetrics(
-            new PerfIn(err, latency.P95Ms, latency.P50Ms, rps, latency.TtfbMs),
-            new RelIn(ok, err, httpOk, ok, 0),
-            new ScalIn(1, 0, cpu, mem),
+            new PerfIn(err, latency.P95Ms, latency.P50Ms, rps, latency.TtfbMs, p99),
+            new RelIn(availability, err, httpOk, availability, null, runReliability),
+            new ScalIn(scale.Scale, scale.Degradation, cpu, mem),
             new FuncIn(
                 func?.Completeness ?? ok,
                 func?.Correctness ?? ok,
                 func?.ContractConformance ?? json,
                 func?.HttpCompliance ?? httpOk,
                 func?.Idempotency ?? ok),
-            sec ?? new SecIn(0, 0, 0, 0, false, false, false),
-            new CompIn(json, backward, compliance, httpOk),
+            new SecIn(sec?.CountHigh ?? 0, sec?.CountMedium ?? 0, sec?.CountLow ?? 0, sec?.CountInfo ?? 0, flags.Auth, flags.Tls, flags.Leak, secrets, files, flags.AuthDeclared),
+            new CompIn(json, backward, compliance, negotiated),
             doc,
-            new PortIn(0, 0, 0, secrets, files));
-        return new AssessmentOptionsRequest(false, false, Metrics: metrics, Warnings: warnings, Extras: ExtrasOf(source));
+            new PortIn(adaptability, installability, replaceability, null, null));
+        NoteGroup(notMeasured, "group.performance", err, latency.P95Ms, latency.P50Ms, rps, latency.TtfbMs, p99);
+        NoteGroup(notMeasured, "group.reliability", availability, err, httpOk, runReliability);
+        NoteGroup(notMeasured, "group.scalability", scale.Scale, scale.Degradation, cpu, mem);
+        NoteGroup(notMeasured, "group.documentation", doc.OpenApiCoverage, doc.SchemaCompleteness, doc.ErrorCodesCoverage, doc.ChangelogPresence, doc.ReadmePresence);
+        NoteGroup(notMeasured, "group.portability", adaptability, installability, replaceability);
+        return new AssessmentOptionsRequest(false, false, Metrics: metrics, Warnings: warnings, Extras: ExtrasOf(source, stages, scale.Saturation, testServer));
     }
 
-    private static JsonElement ExtrasOf(SourceToolsResult? source)
+    private static void NoteGroup(List<string> notMeasured, string name, params object?[] parts)
     {
-        if (source is null) return default;
+        if (parts.All(part => part is null))
+            notMeasured.Add(name);
+    }
+
+    private static JsonElement ExtrasOf(SourceToolsResult? source, K6Stages? stages, int? saturation, bool testServer)
+    {
         var extras = new Dictionary<string, object?>();
-        if (source.SpectralRan)
+        if (testServer) extras["testServer"] = true;
+        if (source?.SpectralRan == true)
             extras["spectral"] = new { errors = source.SpectralErrors, warnings = source.SpectralWarnings };
-        if (source.OasdiffRan)
+        if (source?.OasdiffRan == true)
             extras["oasdiff"] = new { breaking = source.BreakingChanges, changes = source.Changes };
-        if (source.SemgrepRan)
+        if (source?.SemgrepRan == true)
             extras["secrets"] = source.Secrets;
+        if (source?.AdaptabilityChecked == true && source.Images is { Count: > 0 })
+            extras["images"] = source.Images;
+        if (source?.ReplaceabilityChecks is { Count: > 0 })
+            extras["replaceability"] = source.ReplaceabilityChecks;
+        if (stages is not null)
+            extras["stages"] = new
+            {
+                low = new { rps = stages.Low.Rps, p95Ms = stages.Low.P95Ms },
+                mid = new { rps = stages.Mid.Rps, p95Ms = stages.Mid.P95Ms },
+                high = new { rps = stages.High.Rps, p95Ms = stages.High.P95Ms },
+                saturation
+            };
+        if (extras.Count == 0) return default;
         return JsonSerializer.SerializeToElement(extras, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
     }
 

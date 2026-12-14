@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DocumentArrowDownIcon } from '@heroicons/react/24/outline';
 import { projectsApi } from '../../services/apiClient';
-import { fmt, gateTone } from '../../lib/quality';
+import { fmt, formatDateTime, gateTone } from '../../lib/quality';
 import { downloadRunReport } from '../../lib/qualityReport';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useQualityContext } from '../../hooks/useQualityContext';
@@ -193,7 +193,7 @@ export default function TestHistoryPage() {
                     </td>
                     <td className="px-4 py-3 text-center">{run.project?.name || '—'}</td>
                     <td className="px-4 py-3 text-center text-slate-500">
-                      {when ? new Date(when).toLocaleString(locale) : '—'}
+                      {when ? formatDateTime(when) : '—'}
                     </td>
                     <td className="px-4 py-3 text-center">{authorOf(run, locale)}</td>
                     <td className="px-4 py-3 text-center font-medium">{fmt(run.score, 1)}</td>

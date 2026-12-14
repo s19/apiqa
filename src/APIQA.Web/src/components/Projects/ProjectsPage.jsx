@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { NotificationManager } from 'react-notifications';
 import { Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { projectsApi, qualityThresholdsApi } from '../../services/apiClient';
-import { fmt } from '../../lib/quality';
+import { fmt, formatDateTime } from '../../lib/quality';
 import { useLocale } from '../../i18n/LocaleContext';
 import { useQualityContext } from '../../hooks/useQualityContext';
 import PageHeader from '../shell/PageHeader';
@@ -21,7 +22,7 @@ const dayEnd = (value) => {
 const isScanning = (project) => project.runStatus === 'queued' || project.runStatus === 'running';
 
 export default function ProjectsPage() {
-  const { t, locale, lang } = useLocale();
+  const { t, lang } = useLocale();
   const role = useSelector((s) => s.auth.role);
   const canWrite = ['admin', 'ci', 'operator'].includes(role);
   const { selectProject } = useQualityContext();
@@ -31,8 +32,13 @@ export default function ProjectsPage() {
   const [description, setDescription] = useState('');
   const [environment, setEnvironment] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
+  const [secondBaseUrl, setSecondBaseUrl] = useState('');
+  const [allowHttp, setAllowHttp] = useState(false);
   const [openApiUrl, setOpenApiUrl] = useState('');
   const [sourceLocation, setSourceLocation] = useState('');
+  const [localSourcePath, setLocalSourcePath] = useState('');
+  const [gitlabUsername, setGitlabUsername] = useState('');
+  const [gitlabPassword, setGitlabPassword] = useState('');
   const [targetServer, setTargetServer] = useState('');
   const [serverMemory, setServerMemory] = useState('');
   const [serverRam, setServerRam] = useState('');
@@ -62,6 +68,21 @@ export default function ProjectsPage() {
       .then(({ data }) => setThresholds(data || []))
       .catch(() => setThresholds([]));
   }, []);
+
+  const scanState = useRef(null);
+  useEffect(() => {
+    const next = new Map(items.map((project) => [project.id, project.runStatus]));
+    if (scanState.current) {
+      for (const project of items) {
+        const before = scanState.current.get(project.id);
+        const wasScanning = before === 'queued' || before === 'running';
+        if (wasScanning && !isScanning(project) && project.runStatus !== 'failed') {
+          NotificationManager.success(t('projects.runFinishedNamed', { name: project.name }), t('success'));
+        }
+      }
+    }
+    scanState.current = next;
+  }, [items, t]);
 
   const anyScanning = items.some(isScanning);
   useEffect(() => {
@@ -93,8 +114,13 @@ export default function ProjectsPage() {
         description,
         environment: environment || null,
         baseUrl: baseUrl || null,
+        secondBaseUrl: secondBaseUrl || null,
+        allowHttp,
         openApiUrl: openApiUrl || null,
         sourceLocation: sourceLocation || null,
+        localSourcePath: localSourcePath || null,
+        gitlabUsername: gitlabUsername || null,
+        gitlabPassword: gitlabPassword || null,
         qualityThresholdId: passThreshold || null,
         sshHost: sshHost || null,
         sshUsername: sshUsername || null,
@@ -105,7 +131,7 @@ export default function ProjectsPage() {
         serverOs: serverOs || null,
         testIin: testIin || null
       });
-      setName(''); setDescription(''); setEnvironment(''); setBaseUrl(''); setOpenApiUrl(''); setSourceLocation(''); setPassThreshold('');
+      setName(''); setDescription(''); setEnvironment(''); setBaseUrl(''); setSecondBaseUrl(''); setAllowHttp(false); setOpenApiUrl(''); setSourceLocation(''); setLocalSourcePath(''); setGitlabUsername(''); setGitlabPassword(''); setPassThreshold('');
       setTargetServer(''); setServerMemory(''); setServerRam(''); setServerOs(''); setTestIin('');
       setSshHost(''); setSshUsername(''); setSshPassword('');
       await reload();
@@ -133,8 +159,24 @@ export default function ProjectsPage() {
             ]}
           />
           <input placeholder={t('projects.baseUrl')} className="input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+          <input placeholder={t('projects.secondBaseUrl')} className="input" value={secondBaseUrl} onChange={(e) => setSecondBaseUrl(e.target.value)} />
           <input placeholder={t('projects.openApi')} className="input" value={openApiUrl} onChange={(e) => setOpenApiUrl(e.target.value)} />
-          <input placeholder={t('projects.source')} className="input md:col-span-3" value={sourceLocation} onChange={(e) => setSourceLocation(e.target.value)} />
+          <fieldset className="md:col-span-3 rounded-lg border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-medium text-navy-900">{t('projects.gitlabTitle')}</legend>
+            <div className="grid gap-3 md:grid-cols-2">
+              <input placeholder={t('projects.source')} className="input md:col-span-2" value={sourceLocation} onChange={(e) => setSourceLocation(e.target.value)} />
+              <input placeholder={t('projects.localSource')} className="input md:col-span-2" value={localSourcePath} onChange={(e) => setLocalSourcePath(e.target.value)} />
+              <input placeholder={t('projects.gitlabUser')} className="input" autoComplete="off" value={gitlabUsername} onChange={(e) => setGitlabUsername(e.target.value)} />
+              <input placeholder={t('projects.gitlabPassword')} className="input" type="password" autoComplete="new-password" value={gitlabPassword} onChange={(e) => setGitlabPassword(e.target.value)} />
+              <label className="md:col-span-2 flex items-start gap-2 text-sm text-navy-900">
+                <input type="checkbox" className="mt-1" checked={allowHttp} onChange={(e) => setAllowHttp(e.target.checked)} />
+                <span>
+                  <span className="font-medium">{t('projects.allowHttp')}</span>
+                  <span className="block text-xs text-slate-500">{t('projects.allowHttpNote')}</span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
           <fieldset className="md:col-span-3 rounded-lg border border-slate-200 p-3">
             <legend className="px-1 text-sm font-medium text-navy-900">{t('projects.serverTitle')}</legend>
             <p className="mb-3 text-xs text-slate-500">{t('projects.serverNote')}</p>
@@ -237,7 +279,7 @@ export default function ProjectsPage() {
                       </Link>
                       {isScanning(project) && (
                         <span
-                          className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-slate-200 border-t-navy-800"
+                          className="inline-block h-10 w-10 shrink-0 animate-spin rounded-full border-4 border-slate-200 border-t-navy-800"
                           role="status"
                           aria-label={t('projects.running')}
                         />
@@ -247,7 +289,7 @@ export default function ProjectsPage() {
                   </td>
                   <td className="px-4 py-3 text-center text-slate-500">{authorName(project) || t('projects.none')}</td>
                   <td className="px-4 py-3 text-center text-slate-500">
-                    {project.lastRunAt ? new Date(project.lastRunAt).toLocaleString(locale) : t('projects.none')}
+                    {project.lastRunAt ? formatDateTime(project.lastRunAt) : t('projects.none')}
                   </td>
                   <td className="px-4 py-3 text-center font-medium">
                     {project.score == null ? t('projects.none') : fmt(project.score, 1)}

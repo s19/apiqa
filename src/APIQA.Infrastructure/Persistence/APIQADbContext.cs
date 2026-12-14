@@ -35,8 +35,13 @@ public class APIQADbContext : DbContext
             e.Property(x => x.Environment).HasMaxLength(64);
             e.Property(x => x.Team).HasMaxLength(128);
             e.Property(x => x.BaseUrl).HasColumnName("base_url").HasMaxLength(1024);
+            e.Property(x => x.SecondBaseUrl).HasColumnName("second_base_url").HasMaxLength(1024);
+            e.Property(x => x.AllowHttp).HasColumnName("allow_http");
             e.Property(x => x.OpenApiUrl).HasColumnName("open_api_url").HasMaxLength(1024);
             e.Property(x => x.SourceLocation).HasColumnName("source_location").HasMaxLength(1024);
+            e.Property(x => x.LocalSourcePath).HasColumnName("local_source_path").HasMaxLength(1024);
+            e.Property(x => x.GitlabUsername).HasColumnName("gitlab_username").HasMaxLength(255);
+            e.Property(x => x.GitlabPasswordProtected).HasColumnName("gitlab_password_protected");
             e.Property(x => x.SshHost).HasColumnName("ssh_host").HasMaxLength(255);
             e.Property(x => x.SshUsername).HasColumnName("ssh_username").HasMaxLength(255);
             e.Property(x => x.SshPasswordProtected).HasColumnName("ssh_password_protected");

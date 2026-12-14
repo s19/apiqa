@@ -10,8 +10,13 @@ public class Project
     public string Environment { get; set; } = "";
     public string Team { get; set; } = "";
     public string BaseUrl { get; set; } = "";
+    public string SecondBaseUrl { get; set; } = "";
+    public bool AllowHttp { get; set; }
     public string OpenApiUrl { get; set; } = "";
     public string SourceLocation { get; set; } = "";
+    public string LocalSourcePath { get; set; } = "";
+    public string GitlabUsername { get; set; } = "";
+    public string GitlabPasswordProtected { get; set; } = "";
     public string SshHost { get; set; } = "";
     public string SshUsername { get; set; } = "";
     public string SshPasswordProtected { get; set; } = "";

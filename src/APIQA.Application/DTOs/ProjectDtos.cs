@@ -9,12 +9,15 @@ public record ProjectDto(
     string? Environment,
     string? Team,
     string? BaseUrl,
+    string? SecondBaseUrl,
+    bool AllowHttp,
     string? OpenApiUrl,
     int EndpointCount,
     bool HasGateConfig,
     Guid? QualityScoreId,
     Guid? QualityThresholdId,
     string? SourceLocation,
+    string? LocalSourcePath,
     string SshLinuxCommand,
     string SshWindowsCommand,
     string? TargetServer,
@@ -25,6 +28,8 @@ public record ProjectDto(
     string? SshHost,
     string? SshUsername,
     bool HasSshPassword,
+    string? GitlabUsername,
+    bool HasGitlabPassword,
     DateTime CreatedAt,
     DateTime UpdatedAt);
 
@@ -45,7 +50,12 @@ public record CreateProjectRequest(
     string? ServerMemory = null,
     string? ServerRam = null,
     string? ServerOs = null,
-    string? TestIin = null);
+    string? TestIin = null,
+    string? SecondBaseUrl = null,
+    bool AllowHttp = false,
+    string? GitlabUsername = null,
+    string? GitlabPassword = null,
+    string? LocalSourcePath = null);
 public record UpdateProjectRequest(
     string? Name,
     string? Description,
@@ -61,7 +71,12 @@ public record UpdateProjectRequest(
     string? TestIin = null,
     string? SshHost = null,
     string? SshUsername = null,
-    string? SshPassword = null);
+    string? SshPassword = null,
+    string? SecondBaseUrl = null,
+    bool? AllowHttp = null,
+    string? GitlabUsername = null,
+    string? GitlabPassword = null,
+    string? LocalSourcePath = null);
 
 public record SshCommandsRequest(string? LinuxCommand, string? WindowsCommand);
 

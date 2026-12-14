@@ -25,11 +25,13 @@ export function Check({ ok, yes, no }) {
 
 export function Submetric({ name, weight, value, unit, goal, ok, children }) {
   const { t } = useLocale();
+  const pct = weight == null ? null : Math.round(weight * 1000) / 10;
+  const weightText = pct == null ? null : (Number.isInteger(pct) ? String(pct) : pct.toFixed(1));
   return (
     <tr>
       <td>
         <strong>{name}</strong>
-        {weight != null && <span className="sub-weight">{t('card.subWeight', { n: (weight * 100).toFixed(0) })}</span>}
+        {weightText != null && <span className="sub-weight">{t('card.subWeight', { n: weightText })}</span>}
       </td>
       <td><Value value={value} suffix={unit} digits={value != null && Math.abs(value) < 10 ? 2 : 1} /></td>
       <td>{goal || <Missing />}</td>

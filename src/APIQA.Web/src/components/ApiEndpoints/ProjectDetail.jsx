@@ -69,6 +69,12 @@ export default function ProjectDetail() {
   const [form, setForm] = useState({ name: '', url: '', method: 'GET', description: '' });
   const [scan, setScan] = useState({ openApiUrl: '', baseUrl: '' });
   const [sourceLocation, setSourceLocation] = useState('');
+  const [localSourcePath, setLocalSourcePath] = useState('');
+  const [gitlabUsername, setGitlabUsername] = useState('');
+  const [gitlabPassword, setGitlabPassword] = useState('');
+  const [hasGitlabPassword, setHasGitlabPassword] = useState(false);
+  const [secondBaseUrl, setSecondBaseUrl] = useState('');
+  const [allowHttp, setAllowHttp] = useState(false);
   const [targetServer, setTargetServer] = useState('');
   const [serverMemory, setServerMemory] = useState('');
   const [serverRam, setServerRam] = useState('');
@@ -109,7 +115,8 @@ export default function ProjectDetail() {
       projectsApi.listRuns(id).catch(() => ({ data: [] })),
       projectsApi.listLogs(id).catch(() => ({ data: [] }))
     ]);
-    setProject(p); setEndpoints(eps); setSourceLocation(p.sourceLocation || '');
+    setProject(p); setEndpoints(eps); setSourceLocation(p.sourceLocation || ''); setLocalSourcePath(p.localSourcePath || ''); setSecondBaseUrl(p.secondBaseUrl || ''); setAllowHttp(!!p.allowHttp);
+    setGitlabUsername(p.gitlabUsername || ''); setHasGitlabPassword(!!p.hasGitlabPassword); setGitlabPassword('');
     setTargetServer(p.targetServer || '');
     setServerMemory(p.serverMemory || '');
     setServerRam(p.serverRam || '');
@@ -152,15 +159,17 @@ export default function ProjectDetail() {
         const { data } = await projectsApi.getRun(run.runId);
         if (stop) return;
         setRun(data);
-        if (data.status !== 'completed' && data.status !== 'failed') return;
+        if (data.status !== 'completed' && data.status !== 'failed' && data.status !== 'cancelled') return;
         if (alertedRun.current !== data.runId) {
           alertedRun.current = data.runId;
           const ok = data.status === 'completed';
-          const text = ok
-            ? t('projects.runFinishedText', { verdict: data.verdict || data.status, score: data.score ?? '—' })
-            : splitStoredError(data.error).message || data.status;
-          if (ok) NotificationManager.success(text, t('success'));
-          else NotificationManager.error(text, t('error'));
+          const text = data.status === 'cancelled'
+            ? t('projects.stopped')
+            : ok
+              ? t('projects.runFinishedNamed', { name: project?.name || '' })
+              : splitStoredError(data.error).message || data.status;
+          if (data.status === 'failed') NotificationManager.error(text, t('error'));
+          else NotificationManager.success(text, t('success'));
         }
         await reload();
       } catch {
@@ -168,7 +177,7 @@ export default function ProjectDetail() {
       }
     }, 2000);
     return () => { stop = true; clearInterval(timer); };
-  }, [scanning, run?.runId]);
+  }, [scanning, run?.runId, project?.name, t]);
 
   const handleDeleteLog = async (logId) => {
     if (scanning) return;
@@ -314,8 +323,13 @@ export default function ProjectDetail() {
                 environment: project.environment,
                 team: project.team,
                 baseUrl: project.baseUrl,
+                secondBaseUrl,
+                allowHttp,
                 openApiUrl: project.openApiUrl,
-                sourceLocation
+                sourceLocation,
+                localSourcePath,
+                gitlabUsername,
+                ...(gitlabPassword ? { gitlabPassword } : {})
               });
               setNotice(t('projects.sourceSaved'));
               await reload();
@@ -324,10 +338,24 @@ export default function ProjectDetail() {
             }
           }}
         >
-          <fieldset disabled={scanning} className="contents">
-            <input className="input md:col-span-2" placeholder={t('projects.source')} value={sourceLocation} onChange={(e) => setSourceLocation(e.target.value)} />
-            <button className="btn-primary" disabled={scanning}>{t('projects.saveSource')}</button>
+          <fieldset disabled={scanning} className="md:col-span-2 rounded-lg border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-medium text-navy-900">{t('projects.gitlabTitle')}</legend>
+            <div className="grid gap-3 md:grid-cols-2">
+              <input className="input md:col-span-2" placeholder={t('projects.source')} value={sourceLocation} onChange={(e) => setSourceLocation(e.target.value)} />
+              <input className="input md:col-span-2" placeholder={t('projects.localSource')} value={localSourcePath} onChange={(e) => setLocalSourcePath(e.target.value)} />
+              <input className="input" autoComplete="off" placeholder={t('projects.gitlabUser')} value={gitlabUsername} onChange={(e) => setGitlabUsername(e.target.value)} />
+              <input className="input" autoComplete="new-password" type="password" placeholder={hasGitlabPassword ? t('projects.secretKept') : t('projects.gitlabPassword')} value={gitlabPassword} onChange={(e) => setGitlabPassword(e.target.value)} />
+              <label className="md:col-span-2 flex items-start gap-2 text-sm text-navy-900">
+                <input type="checkbox" className="mt-1" checked={allowHttp} onChange={(e) => setAllowHttp(e.target.checked)} />
+                <span>
+                  <span className="font-medium">{t('projects.allowHttp')}</span>
+                  <span className="block text-xs text-slate-500">{t('projects.allowHttpNote')}</span>
+                </span>
+              </label>
+            </div>
           </fieldset>
+          <input className="input md:col-span-2" placeholder={t('projects.secondBaseUrl')} value={secondBaseUrl} onChange={(e) => setSecondBaseUrl(e.target.value)} disabled={scanning} />
+          <button className="btn-primary" disabled={scanning}>{t('projects.saveSource')}</button>
         </form>
       )}
 
@@ -386,11 +414,13 @@ export default function ProjectDetail() {
           <fieldset disabled={scanning} className="grid md:grid-cols-2 gap-3 border-0 p-0 m-0 min-w-0">
           <input className="input" placeholder={t('projects.openApi')} value={scan.openApiUrl} onChange={(e) => setScan({ ...scan, openApiUrl: e.target.value })} />
           <input className="input" placeholder={t('projects.baseUrl')} value={scan.baseUrl} onChange={(e) => setScan({ ...scan, baseUrl: e.target.value })} />
+          </fieldset>
+          <div className="mt-3 flex flex-wrap gap-3">
           <button className="btn-ghost" disabled={busy || scanning}>{busy === 'scan' ? t('projects.scanning') : t('projects.scan')}</button>
           <button
             type="button"
             className="btn-primary"
-            disabled={busy || scanning}
+            disabled={busy === 'run' || scanning}
             onClick={async () => {
               clearError(); setNotice(null); setBusy('run');
               try {
@@ -408,7 +438,28 @@ export default function ProjectDetail() {
           >
             {busy === 'run' || scanning ? t('projects.running') : t('projects.run')}
           </button>
-          </fieldset>
+          <button
+              type="button"
+              className="btn-stop"
+              disabled={!scanning || busy === 'stop'}
+              onClick={async () => {
+                if (!run?.runId) return;
+                clearError(); setBusy('stop');
+                try {
+                  const { data } = await projectsApi.stopRun(run.runId);
+                  setRun(data);
+                  setNotice(t('projects.stopping'));
+                } catch (err) {
+                  const { message, log } = failureOf(err);
+                  setError(message);
+                  setErrorLog(log);
+                  NotificationManager.error(message, t('error'));
+                } finally { setBusy(''); }
+              }}
+            >
+              {busy === 'stop' ? t('projects.stopping') : t('projects.stop')}
+            </button>
+          </div>
         </form>
       )}
       {canWrite && (
@@ -447,7 +498,7 @@ export default function ProjectDetail() {
       {run && (
         <section className="card p-4 space-y-2 text-sm">
           <h2 className="font-semibold text-navy-900">{t('projects.lastRun')}</h2>
-          <p>{run.verdict || run.status} · {run.score ?? '—'} / {run.threshold} ({run.thresholdSource})</p>
+          <p>{run.status === 'cancelled' ? t('projects.stopped') : (run.verdict || run.status)} · {run.score ?? '—'} / {run.threshold} ({run.thresholdSource})</p>
           {run.status === 'running' || run.status === 'queued' ? <p>{t('projects.progress')}: {run.progress}%</p> : null}
           {Array.isArray(run.notMeasured) && run.notMeasured.length > 0 && (
             <p className="text-slate-500">{t('projects.notMeasured')}: {run.notMeasured.join(', ')}</p>

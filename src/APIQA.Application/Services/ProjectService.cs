@@ -54,8 +54,13 @@ public class ProjectService
         if (req.Environment is not null) p.Environment = req.Environment;
         if (req.Team is not null) p.Team = req.Team;
         if (req.BaseUrl is not null) p.BaseUrl = req.BaseUrl;
+        if (req.SecondBaseUrl is not null) p.SecondBaseUrl = req.SecondBaseUrl.Trim();
+        if (req.AllowHttp is not null) p.AllowHttp = req.AllowHttp.Value;
         if (req.OpenApiUrl is not null) p.OpenApiUrl = req.OpenApiUrl;
         if (req.SourceLocation is not null) p.SourceLocation = req.SourceLocation;
+        if (req.LocalSourcePath is not null) p.LocalSourcePath = req.LocalSourcePath.Trim();
+        if (req.GitlabUsername is not null) p.GitlabUsername = req.GitlabUsername.Trim();
+        if (!string.IsNullOrEmpty(req.GitlabPassword)) p.GitlabPasswordProtected = _secrets.Protect(req.GitlabPassword);
         if (req.TargetServer is not null) p.TargetServer = req.TargetServer.Trim();
         if (req.ServerMemory is not null) p.ServerMemory = req.ServerMemory.Trim();
         if (req.ServerRam is not null) p.ServerRam = req.ServerRam.Trim();

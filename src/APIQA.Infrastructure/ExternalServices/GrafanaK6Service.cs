@@ -62,8 +62,37 @@ public class GrafanaK6Service : ILoadTester
                 FuncNum(root, "correctness"),
                 FuncNum(root, "contractConformance"),
                 FuncNum(root, "httpCompliance"),
-                FuncNum(root, "idempotency")));
+                FuncNum(root, "idempotency")),
+            Optional(root, "p99Ms"),
+            Stages(root));
     }
+
+    private static K6Stages? Stages(JsonElement root)
+    {
+        if (!root.TryGetProperty("stages", out var stages) || stages.ValueKind != JsonValueKind.Object)
+            return null;
+        var low = Stage(stages, "low");
+        var mid = Stage(stages, "mid");
+        var high = Stage(stages, "high");
+        return low is null || mid is null || high is null ? null : new K6Stages(low, mid, high);
+    }
+
+    private static K6Stage? Stage(JsonElement stages, string name)
+    {
+        if (!stages.TryGetProperty(name, out var stage) || stage.ValueKind != JsonValueKind.Object)
+            return null;
+        if (!stage.TryGetProperty("rps", out var rps) || !rps.TryGetDouble(out var rpsValue))
+            return null;
+        if (!stage.TryGetProperty("p95Ms", out var p95) || !p95.TryGetDouble(out var p95Value))
+            return null;
+        var vus = stage.TryGetProperty("vus", out var vu) && vu.TryGetInt32(out var vuValue) ? vuValue : 0;
+        return new K6Stage(Math.Max(rpsValue, 0), Math.Max(p95Value, 0), vus);
+    }
+
+    private static double? Optional(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null && value.TryGetDouble(out var number)
+            ? Math.Max(number, 0)
+            : null;
 
     private static double? FuncNum(JsonElement root, string name)
     {

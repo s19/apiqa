@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { qualityApi, securityApi } from '../../services/apiClient';
-import { CHAR_LABELS, fmt, gateTone } from '../../lib/quality';
+import { CHAR_LABELS, fmt, formatDateTime, gateTone } from '../../lib/quality';
 import { useLocale } from '../../i18n/LocaleContext';
 import PageHeader from '../shell/PageHeader';
 
@@ -61,7 +61,7 @@ export default function QualityReports() {
             const statusTone = gateTone(h.status);
             return (
               <li key={h.id} className="flex justify-between py-2">
-                <span className="text-slate-500">{new Date(h.measuredAt).toLocaleString()}</span>
+                <span className="text-slate-500">{formatDateTime(h.measuredAt)}</span>
                 <span className={statusTone.text}>{fmt(h.overallScore, 1)} · {statusTone.label}</span>
               </li>
             );
@@ -73,7 +73,7 @@ export default function QualityReports() {
         <ul className="text-sm divide-y divide-slate-100">
           {scans.map((s) => (
             <li key={s.id} className="flex justify-between py-2">
-              <span className="text-slate-500">{new Date(s.scanDate).toLocaleString()}</span>
+              <span className="text-slate-500">{formatDateTime(s.scanDate)}</span>
               <span>Sec {fmt(s.securityScore, 1)} · H{s.countHigh}/M{s.countMedium}/L{s.countLow}</span>
             </li>
           ))}

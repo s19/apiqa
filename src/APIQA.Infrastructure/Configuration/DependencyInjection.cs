@@ -28,7 +28,7 @@ public static class DependencyInjection
         services.AddScoped<ISecurityScanner, OwaspZapService>();
         services.AddHttpClient("probe", c => c.Timeout = TimeSpan.FromSeconds(20));
         services.AddHttpClient("k6", c => c.Timeout = TimeSpan.FromSeconds(160));
-        services.AddHttpClient("source-tools", c => c.Timeout = TimeSpan.FromMinutes(6));
+        services.AddHttpClient("source-tools", c => c.Timeout = Timeout.InfiniteTimeSpan);
         services.AddScoped<IAssessmentRunRepository, AssessmentRunRepository>();
         services.AddScoped<IResponseLogRepository, ResponseLogRepository>();
         services.AddScoped<IUserProfileRepository, UserProfileRepository>();

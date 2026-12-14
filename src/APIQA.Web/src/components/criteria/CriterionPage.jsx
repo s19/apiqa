@@ -163,8 +163,8 @@ function RelBody({ ctx }) {
       </SubTable>
       <div className="mttr-row">
         <span>MTTR</span>
-        {extras.mttrMeasured === false || mttr == null ? (
-          <span className="badge-na">{t('card.mttrUnknown')}</span>
+        {mttr == null ? (
+          <span className="badge-ok">{t('report.byRegulation')}</span>
         ) : (
           <>
             <b><Value value={mttr} digits={0} suffix={` ${t('card.min')}`} /></b>
@@ -208,11 +208,12 @@ function ScalBody({ ctx }) {
   const m = metricsOf(ctx.latest).scal || {};
   const extras = extrasOf(ctx.latest);
   const stages = extras.stages || {};
+  const stageVus = [1, 4, 8];
   const stageRows = ['low', 'mid', 'high'].map((k) => stages[k]).filter(Boolean).map((s, i) => ({
-    name: `VU ${s.vus ?? [5, 15, 30][i]}`,
+    name: `VU ${s.vus ?? stageVus[i]}`,
     rps: num(s.rps),
-    p95: num(s.p95),
-    ideal: i === 0 ? num(s.rps) : (num(stages.low?.rps) ?? 0) * ((s.vus || [5, 15, 30][i]) / (stages.low?.vus || 5))
+    p95: num(s.p95Ms ?? s.p95),
+    ideal: i === 0 ? num(s.rps) : (num(stages.low?.rps) ?? 0) * ((s.vus || stageVus[i]) / (stages.low?.vus || stageVus[0]))
   }));
   const cpu = asPct(m.cpuUsage);
   const mem = asPct(m.memoryUsage);
@@ -221,6 +222,7 @@ function ScalBody({ ctx }) {
 
   return (
     <>
+      {extras.testServer === true && <p className="criterion-source"><span className="badge-warn">{t('projects.allowHttp')}</span></p>}
       <SubTable>
         <Submetric name="throughputScaling" weight={0.35} value={asPct(m.throughputScaling)} unit="%" goal={t('card.linearScale')} ok={num(m.throughputScaling) == null ? null : num(m.throughputScaling) >= 0.8} />
         <Submetric name="latencyDegradation" weight={0.25} value={asPct(m.latencyDegradation)} unit="%" goal={t('card.noDegrade')} ok={num(m.latencyDegradation) == null ? null : num(m.latencyDegradation) <= 0.3} />
@@ -300,10 +302,19 @@ function FuncBody({ ctx }) {
 function SecBody({ ctx, alerts, scan }) {
   const { t } = useLocale();
   const m = metricsOf(ctx.latest).sec || {};
+  const testServer = extrasOf(ctx.latest).testServer === true;
   const high = num(m.countHigh);
   const med = num(m.countMedium);
   const low = num(m.countLow);
   const info = num(m.countInfo);
+  const port = metricsOf(ctx.latest).port || {};
+  const extras = extrasOf(ctx.latest);
+  const secrets = extras.secrets || [];
+  const secretsCount = num(m.hardcodedSecretsCount ?? port.hardcodedSecretsCount);
+  const secretsTotal = num(m.totalChecks ?? port.totalChecks);
+  const secretsRatio = secretsCount == null && secretsTotal == null
+    ? null
+    : (secretsTotal > 0 ? Math.min(1, (secretsCount || 0) / secretsTotal) : ((secretsCount || 0) > 0 ? 1 : 0));
   const score = num(ctx.latest?.scores?.security);
   const steps = [
     { name: '100', v: 100 },
@@ -311,7 +322,8 @@ function SecBody({ ctx, alerts, scan }) {
     { name: 'Medium', v: -(med || 0) * 10 },
     { name: 'Low', v: -(low || 0) * 3 },
     { name: 'Info', v: -(info || 0) * 0.5 },
-    { name: t('card.flags'), v: -(m.authEnforcementFailed ? 25 : 0) - (m.tlsDisabled ? 30 : 0) - (m.sensitiveDataExposed ? 20 : 0) }
+    { name: t('card.flags'), v: -(m.authEnforcementFailed ? 25 : 0) - (testServer ? 0 : (m.tlsDisabled ? 30 : 0)) - (m.sensitiveDataExposed ? 20 : 0) },
+    { name: 'Secrets', v: secretsRatio == null ? 0 : -20 * secretsRatio }
   ];
   let acc = 0;
   const water = steps.map((s) => {
@@ -330,10 +342,23 @@ function SecBody({ ctx, alerts, scan }) {
       {score != null && score < ABS_MIN_SEC && <p className="block-banner">{t('card.releaseBlock')}</p>}
       <div className="sec-flags">
         <span>{t('card.minSec')}: <b>{MIN_SEC}</b> · Sec <Value value={score} /></span>
-        <Check ok={m.authEnforcementFailed == null ? null : !m.authEnforcementFailed} yes={t('card.authOk')} no={t('card.authFail')} />
-        <Check ok={m.tlsDisabled == null ? null : !m.tlsDisabled} yes={t('card.tlsOn')} no={t('card.tlsOff')} />
+        <Check ok={m.authEnforcementFailed == null ? null : !m.authEnforcementFailed} yes={m.authDeclared === false ? t('card.authOpen') : t('card.authOk')} no={t('card.authFail')} />
+        <Check ok={testServer ? true : (m.tlsDisabled == null ? null : !m.tlsDisabled)} yes={testServer ? t('report.testServer') : t('card.tlsOn')} no={t('card.tlsOff')} />
         <Check ok={m.sensitiveDataExposed == null ? null : !m.sensitiveDataExposed} yes={t('card.dataOk')} no={t('card.dataLeak')} />
       </div>
+      <SubTable>
+        <Submetric name="hardcodedSecretsCount" value={secretsCount} unit="" goal="0" ok={secretsCount == null ? null : secretsCount === 0} />
+      </SubTable>
+      <section className="criterion-block">
+        <h3>semgrep</h3>
+        {secretsCount === 0 && <p className="check-yes">{t('card.noSecrets')}</p>}
+        {secrets.length > 0 && (
+          <ul className="diag-list">
+            {secrets.map((s, i) => <li key={i}>{s.file}:{s.line}</li>)}
+          </ul>
+        )}
+        {secretsCount == null && secrets.length === 0 && <Missing />}
+      </section>
       <div className="overall-grid">
         <ChartBox title={t('card.findings')} empty={high == null && med == null ? t('card.noData') : null}>
           <ResponsiveContainer>
@@ -512,26 +537,29 @@ function PortBody({ ctx }) {
   const extras = extrasOf(ctx.latest);
   const checks = extras.replaceability || {};
   const labels = {
-    dockerfile: 'Dockerfile',
-    compose: 'compose',
-    env_example: '.env.example',
-    healthcheck: 'healthcheck',
-    no_latest_tags: t('card.noLatest'),
-    no_hardcoded_hosts: t('card.noHosts')
+    envExample: '.env.example',
+    docker: 'Dockerfile / compose'
   };
   const matrix = extras.matrix?.versions || extras.matrix?.images || [];
-  const secrets = extras.secrets || [];
-  const secretsCount = num(m.hardcodedSecretsCount);
 
   return (
     <>
       <SubTable>
-        <Submetric name="installability (if CI/CD pipeline)" weight={0.3} value={asPct(m.installability)} unit="%" goal="docker compose" ok={num(m.installability) == null ? null : num(m.installability) >= 1} />
-        <Submetric name="adaptability (if CI/CD pipeline)" weight={0.3} value={asPct(m.adaptability)} unit="%" goal={t('card.images')} ok={num(m.adaptability) == null ? null : num(m.adaptability) >= 1} />
-        <Submetric name="replaceability (if CI/CD pipeline)" weight={0.2} value={asPct(m.replaceability)} unit="%" goal="6/6" ok={num(m.replaceability) == null ? null : num(m.replaceability) >= 1} />
-        <Submetric name="hardcodedSecretsCount" weight={0.2} value={secretsCount} unit="" goal="0" ok={secretsCount == null ? null : secretsCount === 0} />
+        <Submetric name="installability (if CI/CD pipeline)" weight={0.375} value={asPct(m.installability)} unit="%" goal="docker compose" ok={num(m.installability) == null ? null : num(m.installability) >= 1} />
+        <Submetric name="adaptability" weight={0.375} value={asPct(m.adaptability)} unit="%" goal={t('card.noLatest')} ok={num(m.adaptability) == null ? null : num(m.adaptability) >= 1} />
+        <Submetric name="replaceability" weight={0.25} value={asPct(m.replaceability)} unit="%" goal="2/2" ok={num(m.replaceability) == null ? null : num(m.replaceability) >= 1} />
       </SubTable>
       {extras.matrix && <p>{t('card.matrixScore')}: {extras.matrix.passed ?? '—'} / {extras.matrix.total ?? '—'}</p>}
+      {(extras.images || []).length > 0 && (
+        <ul className="check-list">
+          {extras.images.map((image, index) => (
+            <li key={`${image.name}-${index}`}>
+              <span>{image.name}</span>
+              <Check ok={image.ok} />
+            </li>
+          ))}
+        </ul>
+      )}
       {matrix.length > 0 && (
         <ul className="check-list">
           {matrix.map((v) => (
@@ -552,16 +580,6 @@ function PortBody({ ctx }) {
             </li>
           ))}
         </ul>
-      </section>
-      <section className="criterion-block">
-        <h3>semgrep</h3>
-        {secretsCount === 0 && <p className="check-yes">{t('card.noSecrets')}</p>}
-        {secrets.length > 0 && (
-          <ul className="diag-list">
-            {secrets.map((s, i) => <li key={i}>{s.file}:{s.line}</li>)}
-          </ul>
-        )}
-        {secretsCount == null && secrets.length === 0 && <Missing />}
       </section>
     </>
   );

@@ -2,12 +2,13 @@
 
 namespace APIQA.Application.DTOs;
 
-public record PerfIn(double? ErrorRate, double? P95Ms, double? P50Ms, double? ActualRps, double? TtfbMs);
-public record RelIn(double? Availability, double? ErrorRate, double? FaultTolerance, double? DataIntegrity, double? MttrMinutes);
+public record PerfIn(double? ErrorRate, double? P95Ms, double? P50Ms, double? ActualRps, double? TtfbMs, double? P99Ms = null);
+public record RelIn(double? Availability, double? ErrorRate, double? FaultTolerance, double? DataIntegrity, double? MttrMinutes, double? RunReliability = null);
 public record ScalIn(double? ThroughputScaling, double? LatencyDegradation, double? CpuUsage, double? MemoryUsage);
 public record FuncIn(double? Completeness, double? Correctness, double? ContractConformance, double? HttpCompliance, double? Idempotency);
 public record SecIn(int? CountHigh, int? CountMedium, int? CountLow, int? CountInfo,
-                    bool? AuthEnforcementFailed, bool? TlsDisabled, bool? SensitiveDataExposed);
+                    bool? AuthEnforcementFailed, bool? TlsDisabled, bool? SensitiveDataExposed,
+                    int? HardcodedSecretsCount = null, int? TotalChecks = null, bool? AuthDeclared = null);
 public record CompIn(double? Interoperability, double? BackwardCompatibility, double? OpenApiCompliance, double? ContentNegotiation);
 public record DocIn(double? OpenApiCoverage, double? SchemaCompleteness, double? ErrorCodesCoverage, double? ChangelogPresence, double? ReadmePresence);
 public record PortIn(double? Adaptability, double? Installability, double? Replaceability, int? HardcodedSecretsCount, int? TotalChecks);

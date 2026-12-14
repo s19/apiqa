@@ -75,7 +75,7 @@ public class OpenApiDiscoveryService : IOpenApiDiscovery
                                  responses.ValueKind == JsonValueKind.Object;
                 var has2xx = HasCode(responses, c => c.StartsWith('2') || c == "default");
                 var hasErr = HasCode(responses, c => c.StartsWith('4') || c.StartsWith('5') || c == "default");
-                ops.Add(new DiscoveredOperation(summary.Trim(), m.ToUpperInvariant(), url, desc, documented, has2xx, hasErr));
+                ops.Add(new DiscoveredOperation(summary.Trim(), m.ToUpperInvariant(), url, desc, documented, has2xx, hasErr, RequiresSecurity(root, op)));
             }
         }
 
@@ -87,10 +87,8 @@ public class OpenApiDiscoveryService : IOpenApiDiscovery
             Math.Round(ops.Count(o => o.Documented) / (double)n, 4),
             Math.Round(ops.Count(o => o.Has2xxSchema) / (double)n, 4),
             Math.Round(ops.Count(o => o.HasErrorResponses) / (double)n, 4),
-            0,
-            0);
-        warnings.Add("doc.changelogPresence: репозиторий недоступен при сканировании по URL — принято 0");
-        warnings.Add("doc.readmePresence: репозиторий недоступен при сканировании по URL — принято 0");
+            null,
+            null);
         return new DiscoveredSpec(ops.Take(80).ToList(), docIn, warnings);
     }
 
@@ -117,6 +115,15 @@ public class OpenApiDiscoveryService : IOpenApiDiscovery
         warnings.Add("baseUrl OpenAPI не задан — взят origin спецификации");
         var origin = new Uri(openApiUrl);
         return $"{origin.Scheme}://{origin.Authority}";
+    }
+
+    private static bool RequiresSecurity(JsonElement root, JsonElement op)
+    {
+        if (op.TryGetProperty("security", out var own))
+            return own.ValueKind == JsonValueKind.Array && own.GetArrayLength() > 0;
+        return root.TryGetProperty("security", out var inherited)
+            && inherited.ValueKind == JsonValueKind.Array
+            && inherited.GetArrayLength() > 0;
     }
 
     private static bool HasCode(JsonElement responses, Func<string, bool> pred)
@@ -155,27 +162,14 @@ public class EndpointProbeService : IEndpointProbe
     private readonly IHttpClientFactory _http;
     public EndpointProbeService(IHttpClientFactory http) => _http = http;
 
-    public async Task<ProbeSample> ProbeAsync(string method, string url, string? username, string? password, CancellationToken ct = default, string? bearerToken = null)
+    public async Task<ProbeSample> ProbeAsync(
+        string method, string url, string? username, string? password, CancellationToken ct = default,
+        string? bearerToken = null, IReadOnlyDictionary<string, string>? headers = null, bool captureBody = false)
     {
         var client = _http.CreateClient("probe");
         OpenApiDiscoveryService.ApplyAuth(client, username, password, bearerToken);
-        var safe = method.ToUpperInvariant() is "GET" or "HEAD" or "OPTIONS" or "POST" ? method.ToUpperInvariant() : "GET";
-        using var req = new HttpRequestMessage(new HttpMethod(safe), url);
-        if (safe == "POST")
-            req.Content = new StringContent("{}", Encoding.UTF8, "application/json");
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        try
-        {
-            using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-            sw.Stop();
-            return new ProbeSample((int)resp.StatusCode, sw.Elapsed.TotalMilliseconds, resp.IsSuccessStatusCode,
-                resp.Content.Headers.ContentType?.MediaType, null);
-        }
-        catch (Exception ex)
-        {
-            sw.Stop();
-            return new ProbeSample(0, sw.Elapsed.TotalMilliseconds, false, null, ex.Message);
-        }
+        var (sample, _) = await SendOnceAsync(client, method, url, ct, headers, captureBody);
+        return sample;
     }
 
     public async Task<LatencyReading> MeasureLatencyAsync(string method, string url, string? username, string? password, int samples, CancellationToken ct = default, string? bearerToken = null)
@@ -249,10 +243,20 @@ public class EndpointProbeService : IEndpointProbe
         return Math.Round(completed / Math.Max(sw.Elapsed.TotalSeconds, 0.001), 2);
     }
 
-    private static async Task<(ProbeSample Sample, double TtfbMs)> SendOnceAsync(HttpClient client, string method, string url, CancellationToken ct)
+    private static async Task<(ProbeSample Sample, double TtfbMs)> SendOnceAsync(
+        HttpClient client, string method, string url, CancellationToken ct,
+        IReadOnlyDictionary<string, string>? headers = null, bool captureBody = false)
     {
         var safe = method.ToUpperInvariant() is "GET" or "HEAD" or "OPTIONS" or "POST" ? method.ToUpperInvariant() : "GET";
         using var req = new HttpRequestMessage(new HttpMethod(safe), url);
+        if (headers is not null)
+        {
+            foreach (var header in headers)
+            {
+                if (!req.Headers.TryAddWithoutValidation(header.Key, header.Value))
+                    req.Content?.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
+        }
         if (safe == "POST")
             req.Content = new StringContent("{}", Encoding.UTF8, "application/json");
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -260,10 +264,17 @@ public class EndpointProbeService : IEndpointProbe
         {
             using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
             var ttfb = sw.Elapsed.TotalMilliseconds;
-            await resp.Content.CopyToAsync(Stream.Null, ct);
+            string? body = null;
+            if (captureBody)
+            {
+                var raw = await resp.Content.ReadAsStringAsync(ct);
+                body = raw.Length > 8000 ? raw[..8000] : raw;
+            }
+            else
+                await resp.Content.CopyToAsync(Stream.Null, ct);
             sw.Stop();
             return (new ProbeSample((int)resp.StatusCode, sw.Elapsed.TotalMilliseconds, resp.IsSuccessStatusCode,
-                resp.Content.Headers.ContentType?.MediaType, null), ttfb);
+                resp.Content.Headers.ContentType?.MediaType, null, body), ttfb);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

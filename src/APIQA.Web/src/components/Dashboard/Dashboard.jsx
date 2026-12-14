@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { DocumentArrowDownIcon } from '@heroicons/react/24/outline';
 import { projectsApi } from '../../services/apiClient';
-import { fmt, gateTone } from '../../lib/quality';
+import { fmt, formatDateTime, gateTone } from '../../lib/quality';
 import { num } from '../../lib/criterion';
 import { downloadQualityReport } from '../../lib/qualityReport';
 import { useLocale } from '../../i18n/LocaleContext';
@@ -187,7 +187,7 @@ export default function Dashboard() {
                       <p className="text-xs text-slate-400 mt-0.5">{t('projects.apiCount', { n: project.endpointCount })}</p>
                     </td>
                     <td className="px-4 py-3 text-center text-slate-500">
-                      {new Date(last.measuredAt).toLocaleString(locale)}
+                      {formatDateTime(last.measuredAt)}
                       {last.endpointName ? <p className="text-xs text-slate-400 mt-0.5">{last.endpointName}</p> : null}
                     </td>
                     <td className="px-4 py-3 text-center font-medium">{fmt(qRow?.averageScore, 1)}</td>

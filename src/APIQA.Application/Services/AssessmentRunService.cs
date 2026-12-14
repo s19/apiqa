@@ -16,6 +16,39 @@ public class AssessmentRunQueue
     public IAsyncEnumerable<Guid> ReadAllAsync(CancellationToken ct) => _ch.Reader.ReadAllAsync(ct);
 }
 
+public sealed class RunCancellationRegistry
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, CancellationTokenSource> _tokens = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> _requested = new();
+
+    public void Request(Guid runId)
+    {
+        _requested[runId] = 1;
+        if (_tokens.TryGetValue(runId, out var cts))
+        {
+            try { cts.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+    }
+
+    public bool IsRequested(Guid runId) => _requested.ContainsKey(runId);
+
+    public CancellationTokenSource Track(Guid runId, CancellationToken host)
+    {
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(host);
+        _tokens[runId] = cts;
+        if (_requested.ContainsKey(runId))
+            cts.Cancel();
+        return cts;
+    }
+
+    public void Release(Guid runId)
+    {
+        _tokens.TryRemove(runId, out _);
+        _requested.TryRemove(runId, out _);
+    }
+}
+
 public class AssessmentRunService
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -28,6 +61,7 @@ public class AssessmentRunService
     private readonly IUnitOfWork _uow;
     private readonly EvaluateProjectUseCase _evaluate;
     private readonly AssessmentRunQueue _queue;
+    private readonly RunCancellationRegistry _cancel;
 
     public AssessmentRunService(
         IAssessmentRunRepository runs,
@@ -38,7 +72,8 @@ public class AssessmentRunService
         ISecretProtector secrets,
         IUnitOfWork uow,
         EvaluateProjectUseCase evaluate,
-        AssessmentRunQueue queue)
+        AssessmentRunQueue queue,
+        RunCancellationRegistry cancel)
     {
         _runs = runs;
         _logs = logs;
@@ -49,6 +84,7 @@ public class AssessmentRunService
         _uow = uow;
         _evaluate = evaluate;
         _queue = queue;
+        _cancel = cancel;
     }
 
     public async Task<AssessmentRunDto> StartAsync(Guid projectId, StartRunRequest req, string trigger, CancellationToken ct, string? startedBy = null)
@@ -80,11 +116,18 @@ public class AssessmentRunService
 
     public async Task ProcessAsync(Guid runId, CancellationToken ct)
     {
-        var run = await _runs.GetAsync(runId, ct);
-        if (run is null) return;
+        var run = await _runs.GetAsync(runId, CancellationToken.None);
+        if (run is null || run.Status is RunStatuses.Cancelled or RunStatuses.Completed or RunStatuses.Failed)
+            return;
+        if (_cancel.IsRequested(runId))
+        {
+            MarkCancelled(run);
+            await _uow.SaveChangesAsync(CancellationToken.None);
+            return;
+        }
         run.Status = RunStatuses.Running;
         run.Progress = 5;
-        await _uow.SaveChangesAsync(ct);
+        await _uow.SaveChangesAsync(CancellationToken.None);
         try
         {
             var result = await _evaluate.ExecuteAsync(new EvaluateProjectRequest(
@@ -108,6 +151,14 @@ public class AssessmentRunService
             run.EndpointsJson = JsonSerializer.Serialize(result.Endpoints, Json);
             run.FinishedAt = DateTime.UtcNow;
         }
+        catch (OperationCanceledException) when (_cancel.IsRequested(run.Id))
+        {
+            MarkCancelled(run);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             run.Status = RunStatuses.Failed;
@@ -124,7 +175,24 @@ public class AssessmentRunService
                 Body = run.ResponseLog
             }, ct);
         }
-        await _uow.SaveChangesAsync(ct);
+        await _uow.SaveChangesAsync(CancellationToken.None);
+    }
+
+    public async Task<AssessmentRunDto> CancelAsync(Guid runId, CancellationToken ct)
+    {
+        var run = await _runs.GetAsync(runId, ct) ?? throw new DomainException("прогон не найден");
+        if (run.Status is RunStatuses.Queued or RunStatuses.Running)
+            _cancel.Request(run.Id);
+        return await GetAsync(runId, ct);
+    }
+
+    private static void MarkCancelled(AssessmentRun run)
+    {
+        run.Status = RunStatuses.Cancelled;
+        run.BuildResult = "CANCELLED";
+        run.Error = null;
+        run.Verdict = null;
+        run.FinishedAt = DateTime.UtcNow;
     }
 
     public async Task<AssessmentRunDto> GetAsync(Guid id, CancellationToken ct)

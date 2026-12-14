@@ -9,14 +9,15 @@ public record DiscoveredOperation(
     string Description,
     bool Documented,
     bool Has2xxSchema,
-    bool HasErrorResponses);
+    bool HasErrorResponses,
+    bool RequiresSecurity = false);
 
 public record DiscoveredSpec(
     IReadOnlyList<DiscoveredOperation> Operations,
     DocIn Documentation,
     IReadOnlyList<string> Warnings);
 
-public record ProbeSample(int StatusCode, double DurationMs, bool Success, string? ContentType, string? Error);
+public record ProbeSample(int StatusCode, double DurationMs, bool Success, string? ContentType, string? Error, string? Body = null);
 
 public record LatencyReading(double P50Ms, double P95Ms, double TtfbMs, ProbeSample Sample);
 
@@ -27,7 +28,7 @@ public interface IOpenApiDiscovery
 
 public interface IEndpointProbe
 {
-    Task<ProbeSample> ProbeAsync(string method, string url, string? username, string? password, CancellationToken ct = default, string? bearerToken = null);
+    Task<ProbeSample> ProbeAsync(string method, string url, string? username, string? password, CancellationToken ct = default, string? bearerToken = null, IReadOnlyDictionary<string, string>? headers = null, bool captureBody = false);
 
     Task<LatencyReading> MeasureLatencyAsync(string method, string url, string? username, string? password, int samples, CancellationToken ct = default, string? bearerToken = null);
 

@@ -1,5 +1,6 @@
 import http from 'k6/http';
-import { Rate } from 'k6/metrics';
+import exec from 'k6/execution';
+import { Counter, Rate, Trend } from 'k6/metrics';
 
 const url = __ENV.TARGET_URL;
 const method = (__ENV.METHOD || 'GET').toUpperCase();
@@ -10,6 +11,8 @@ const iterations = Math.max(8, Number(__ENV.ITERATIONS || 40));
 const vus = Math.max(1, Number(__ENV.VUS || 8));
 const load = phase === 'load';
 const func = phase === 'func';
+const stages = phase === 'stages';
+const stageSeconds = 6;
 
 const EXPECTED = (__ENV.EXPECTED_STATUSES || '200')
   .split(',').map((s) => parseInt(s.trim(), 10)).filter((n) => !Number.isNaN(n));
@@ -23,8 +26,21 @@ const mCorrect = new Rate('m_correct');
 const mContract = new Rate('m_contract');
 const mHttp = new Rate('m_http_compliance');
 const mIdem = new Rate('m_idempotency');
+const stageLow = new Trend('stage_low');
+const stageMid = new Trend('stage_mid');
+const stageHigh = new Trend('stage_high');
+const stageLowReqs = new Counter('stage_low_reqs');
+const stageMidReqs = new Counter('stage_mid_reqs');
+const stageHighReqs = new Counter('stage_high_reqs');
 
-export const options = {
+export const options = stages ? {
+  scenarios: {
+    low: { executor: 'constant-vus', vus: 1, duration: stageSeconds + 's', tags: { stage: 'low' } },
+    mid: { executor: 'constant-vus', vus: 4, duration: stageSeconds + 's', startTime: stageSeconds + 's', tags: { stage: 'mid' } },
+    high: { executor: 'constant-vus', vus: 8, duration: stageSeconds + 's', startTime: (stageSeconds * 2) + 's', tags: { stage: 'high' } }
+  },
+  summaryTrendStats: ['med', 'p(95)', 'p(99)', 'avg', 'min', 'max']
+} : {
   scenarios: {
     run: {
       executor: 'shared-iterations',
@@ -33,7 +49,7 @@ export const options = {
       maxDuration: func ? '25s' : '40s'
     }
   },
-  summaryTrendStats: ['med', 'p(95)', 'avg', 'min', 'max']
+  summaryTrendStats: ['med', 'p(95)', 'p(99)', 'avg', 'min', 'max']
 };
 
 function request(methodName, target, extraHeaders) {
@@ -92,6 +108,14 @@ function probes() {
 }
 
 export default function () {
+  if (stages) {
+    const name = exec.scenario.name;
+    const res = request(method, url);
+    if (name === 'low') { stageLow.add(res.timings.duration); stageLowReqs.add(1); }
+    else if (name === 'mid') { stageMid.add(res.timings.duration); stageMidReqs.add(1); }
+    else if (name === 'high') { stageHigh.add(res.timings.duration); stageHighReqs.add(1); }
+    return;
+  }
   if (func) {
     recordMain(request(method, url));
     probes();

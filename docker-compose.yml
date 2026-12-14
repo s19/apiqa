@@ -125,8 +125,12 @@ services:
     environment:
       SOURCE_ROOT: /sources
       SOURCE_HOST_PREFIX: ${SOURCE_HOST_PATH:-C:/Projects}
+      SOURCE_EXTRA_PREFIX: ${SOURCE_EXTRA_PATH:-C:/Users/User/Desktop/e-atazan_v.2}
+      SOURCE_EXTRA_ROOT: /sources-extra
     volumes:
       - ${SOURCE_HOST_PATH:-C:/Projects}:/sources:ro
+      - ${SOURCE_EXTRA_PATH:-C:/Users/User/Desktop/e-atazan_v.2}:/sources-extra:ro
+      - spec_cache:/var/spec-cache
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -221,6 +225,7 @@ services:
     networks: [apiqa-net]
 
 volumes:
+  spec_cache:
   pgdata:
   minio_data:
   grafana_data:

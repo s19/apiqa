@@ -78,36 +78,50 @@ public class AssessApiQualityUseCase
             throw new ValidationException(errors);
 
         var p = m.Perf!; var r = m.Rel!; var s = m.Scal!; var f = m.Func!; var c = m.Comp!; var d = m.Doc!; var pt = m.Port!;
+        var secretCount = sec?.HardcodedSecretsCount ?? pt.HardcodedSecretsCount;
+        var secretFiles = sec?.TotalChecks ?? pt.TotalChecks;
         var secM = hasCounts
             ? new SecMetrics(sec!.CountHigh!.Value, sec.CountMedium!.Value, sec.CountLow!.Value, sec.CountInfo!.Value,
-                             sec.AuthEnforcementFailed ?? false, sec.TlsDisabled ?? false, sec.SensitiveDataExposed ?? false)
+                             sec.AuthEnforcementFailed, sec.TlsDisabled, sec.SensitiveDataExposed, secretCount, secretFiles, sec.AuthDeclared)
             : new SecMetrics(scan!.HighRiskCount, scan.MediumRiskCount, scan.LowRiskCount, scan.InformationalCount,
-                             sec?.AuthEnforcementFailed ?? false, sec?.TlsDisabled ?? false, sec?.SensitiveDataExposed ?? false);
+                             sec?.AuthEnforcementFailed, sec?.TlsDisabled, sec?.SensitiveDataExposed, secretCount, secretFiles, sec?.AuthDeclared);
 
         var breakdown = _score.Compute(
-            BuildPerfMetrics(p.ErrorRate!.Value, p.P95Ms!.Value, p.P50Ms!.Value, p.ActualRps!.Value, p.TtfbMs!.Value, cfg),
-            new RelMetrics(r.Availability!.Value, r.ErrorRate!.Value, r.FaultTolerance!.Value, r.DataIntegrity!.Value, r.MttrMinutes!.Value),
-            new ScalMetrics(s.ThroughputScaling!.Value, s.LatencyDegradation!.Value, s.CpuUsage!.Value, s.MemoryUsage!.Value),
-            new FuncMetrics(f.Completeness!.Value, f.Correctness!.Value, f.ContractConformance!.Value, f.HttpCompliance!.Value, f.Idempotency!.Value),
+            BuildPerfMetrics(p.ErrorRate, p.P95Ms, p.P50Ms, p.ActualRps, p.TtfbMs, cfg, p.P99Ms),
+            new RelMetrics(r.Availability, r.ErrorRate, r.FaultTolerance, r.DataIntegrity, r.MttrMinutes, r.RunReliability),
+            new ScalMetrics(s.ThroughputScaling, s.LatencyDegradation, s.CpuUsage, s.MemoryUsage),
+            new FuncMetrics(f.Completeness, f.Correctness, f.ContractConformance, f.HttpCompliance, f.Idempotency),
             secM,
-            new CompMetrics(c.Interoperability!.Value, c.BackwardCompatibility!.Value, c.OpenApiCompliance!.Value, c.ContentNegotiation!.Value),
-            new DocMetrics(d.OpenApiCoverage!.Value, d.SchemaCompleteness!.Value, d.ErrorCodesCoverage!.Value, d.ChangelogPresence!.Value, d.ReadmePresence!.Value),
-            new PortMetrics(pt.Adaptability!.Value, pt.Installability!.Value, pt.Replaceability!.Value,
-                            pt.HardcodedSecretsCount!.Value, pt.TotalChecks!.Value),
+            new CompMetrics(c.Interoperability, c.BackwardCompatibility, c.OpenApiCompliance, c.ContentNegotiation),
+            new DocMetrics(d.OpenApiCoverage, d.SchemaCompleteness, d.ErrorCodesCoverage, d.ChangelogPresence, d.ReadmePresence),
+            new PortMetrics(pt.Adaptability, pt.Installability, pt.Replaceability),
             cfg);
 
-        var details = new Dictionary<string, double>
+        var details = new Dictionary<string, double>();
+        void Put(string key, double? value)
         {
-            ["p50Ms"] = p.P50Ms!.Value, ["p95Ms"] = p.P95Ms!.Value, ["rps"] = p.ActualRps!.Value,
-            ["errorRate"] = p.ErrorRate!.Value, ["availability"] = r.Availability!.Value, ["ttfbMs"] = p.TtfbMs!.Value
-        };
+            if (value is double number) details[key] = number;
+        }
+        Put("p50Ms", p.P50Ms);
+        Put("p95Ms", p.P95Ms);
+        Put("p99Ms", p.P99Ms);
+        Put("rps", p.ActualRps);
+        Put("errorRate", p.ErrorRate);
+        Put("availability", r.Availability);
+        Put("runReliability", r.RunReliability);
+        Put("ttfbMs", p.TtfbMs);
         var secIn = new SecIn(secM.CountHigh, secM.CountMedium, secM.CountLow, secM.CountInfo,
-            secM.AuthEnforcementFailed, secM.TlsDisabled, secM.SensitiveDataExposed);
+            secM.AuthEnforcementFailed, secM.TlsDisabled, secM.SensitiveDataExposed,
+            secM.HardcodedSecretsCount, secM.TotalChecks, secM.AuthDeclared);
+        var portStored = pt with { HardcodedSecretsCount = null, TotalChecks = null };
         var snapshot = new QualityMetricsSnapshot
         {
             Details = details,
-            Metrics = new AssessmentMetrics(p, r, s, f, secIn, c, d, pt),
-            Warnings = opt.Warnings?.ToList() ?? [],
+            Metrics = new AssessmentMetrics(p, r, s, f, secIn, c, d, portStored),
+            Warnings = (opt.Warnings?.ToList() ?? [])
+                .Concat(breakdown.Unmeasured.Select(group => group + ": не измерено"))
+                .Distinct()
+                .ToList(),
             Extras = opt.Extras.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
                 ? null
                 : JsonSerializer.Deserialize<object>(opt.Extras.GetRawText(), JsonOpts)

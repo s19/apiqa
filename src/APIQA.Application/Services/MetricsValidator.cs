@@ -6,7 +6,7 @@ public static class MetricsValidator
 {
     private static readonly HashSet<string> Ratios = new()
     {
-        "ErrorRate","Availability","FaultTolerance","DataIntegrity","ThroughputScaling","LatencyDegradation",
+        "ErrorRate","Availability","FaultTolerance","DataIntegrity","RunReliability","ThroughputScaling","LatencyDegradation",
         "CpuUsage","MemoryUsage","Completeness","Correctness","ContractConformance","HttpCompliance",
         "Idempotency","Interoperability","BackwardCompatibility","OpenApiCompliance","ContentNegotiation",
         "OpenApiCoverage","SchemaCompleteness","ErrorCodesCoverage","ChangelogPresence","ReadmePresence",
@@ -20,7 +20,7 @@ public static class MetricsValidator
         foreach (var p in group.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             var v = p.GetValue(group);
-            if (v is null) { errors.Add($"{name}.{ToCamel(p.Name)}: не передано"); continue; }
+            if (v is null) continue;
             if (v is bool) continue;
             var d = Convert.ToDouble(v);
             if (Ratios.Contains(p.Name) && (d < 0 || d > 1))

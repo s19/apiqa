@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { projectsApi } from '../services/apiClient';
-import { fmt, withProjectWeights } from './quality';
+import { fmt, formatDateTime, withProjectWeights } from './quality';
 import { asPct, num } from './criterion';
 
 const TTFB_MS = 500;
@@ -79,8 +79,8 @@ function gateLine(gate, t) {
   return `${t('report.passLine', { n: pass })}, ${t('report.warnLine', { n: warn })}, ${t('report.blockLine', { n: warn })}`;
 }
 
-function row(name, raw, text, goal, weight, contribution, lowerBetter = false) {
-  return { name, raw, text: text ?? '—', goal: goal || '—', weight: weight || '', contribution: contribution ?? '—', lowerBetter };
+function row(name, raw, text, goal, weight, contribution, lowerBetter = false, settled = false) {
+  return { name, raw, text: text ?? '—', goal: goal || '—', weight: weight || '', contribution: contribution ?? '—', lowerBetter, settled };
 }
 
 function metricBlock(key, title, score, weight, contribution, threshold, children) {
@@ -104,7 +104,7 @@ function buildMetrics(snapshot, gate, t) {
   const slaP95 = gate?.slaP95Ms ?? 500;
   const slaP50 = gate?.slaP50Ms ?? 200;
   const targetRps = gate?.targetRps ?? 100;
-  const none = t('report.noData');
+  const none = t('report.notMeasured');
   const band = gateLine(gate, t);
 
   const parent = (key) => {
@@ -126,42 +126,67 @@ function buildMetrics(snapshot, gate, t) {
   };
 
   const errorRate = asPct(perf.errorRate ?? d.errorRate);
+  const p99 = num(perf.p99Ms ?? d.p99Ms);
   const p95 = num(perf.p95Ms ?? d.p95Ms);
   const p50 = num(perf.p50Ms ?? d.p50Ms);
   const rps = num(perf.actualRps ?? d.rps);
   const ttfb = num(perf.ttfbMs ?? d.ttfbMs);
+  const p99Unit = p99 == null || slaP95 <= 0 ? null : 1 - clamp01(p99 / slaP95);
   const p95Unit = p95 == null || slaP95 <= 0 ? null : 1 - clamp01(p95 / slaP95);
   const p50Unit = p50 == null || slaP50 <= 0 ? null : 1 - clamp01(p50 / slaP50);
   const rpsUnit = rps == null || targetRps <= 0 ? null : clamp01(rps / targetRps);
   const ttfbUnit = ttfb == null ? null : 1 - clamp01(ttfb / TTFB_MS);
+  const perfMissing = [perf.errorRate, perf.p99Ms, perf.p95Ms, perf.p50Ms, perf.actualRps, perf.ttfbMs].every((value) => value == null);
 
   const avail = asPct(rel.availability ?? d.availability);
+  const runRel = asPct(rel.runReliability ?? d.runReliability);
   const relErr = asPct(rel.errorRate ?? d.errorRate);
   const fault = asPct(rel.faultTolerance);
   const integ = asPct(rel.dataIntegrity);
   const mttr = num(rel.mttrMinutes);
+  const relMissing = [rel.availability, rel.runReliability, rel.errorRate, rel.faultTolerance, rel.dataIntegrity].every((value) => value == null);
 
   const cpu = asPct(scal.cpuUsage);
   const mem = asPct(scal.memoryUsage);
 
+  const perfParent = parent('performance');
+  const relParent = parent('reliability');
+  const scalParent = parent('scalability');
+  const stages = snapshot?.extras?.stages;
+  const testServer = snapshot?.extras?.testServer === true;
+  const stageNames = [null, 'low', 'mid', 'high'];
+  const saturationText = !stages ? null : stages.saturation ? (stageNames[stages.saturation] || String(stages.saturation)) : t('report.noSaturation');
+  const scalMissing = [scal.throughputScaling, scal.latencyDegradation, scal.cpuUsage, scal.memoryUsage].every((value) => value == null);
+  const docMissing = [doc.openApiCoverage, doc.schemaCompleteness, doc.errorCodesCoverage, doc.changelogPresence, doc.readmePresence].every((value) => value == null);
+  const portMissing = [port.adaptability, port.installability, port.replaceability].every((value) => value == null);
+  const secretCount = num(sec.hardcodedSecretsCount ?? port.hardcodedSecretsCount);
+  const secretTotal = num(sec.totalChecks ?? port.totalChecks);
+  const secretRatio = secretCount == null && secretTotal == null
+    ? null
+    : (secretTotal > 0 ? clamp01((secretCount || 0) / secretTotal) : ((secretCount || 0) > 0 ? 1 : 0));
+  const shown = (rowParent, missing) => missing ? { ...rowParent, score: none, contribution: none } : rowParent;
+
   const blocks = [
-    metricBlock('performance', parent('performance').title, parent('performance').score, parent('performance').weight, parent('performance').contribution, parent('performance').threshold, [
-      row('errorRate', errorRate, textOf(errorRate, 2, '%'), t('card.nearZero'), '30%', part('performance', 0.3, errorRate == null ? null : 1 - clamp01(errorRate / 100)), true),
-      row('p95', p95, textOf(p95, 0, ` ${t('card.ms')}`), `≤ ${slaP95} ${t('card.ms')}`, '25%', part('performance', 0.25, p95Unit), true),
-      row('p50', p50, textOf(p50, 0, ` ${t('card.ms')}`), `≤ ${slaP50} ${t('card.ms')}`, '20%', part('performance', 0.2, p50Unit), true),
+    metricBlock('performance', perfParent.title, shown(perfParent, perfMissing).score, perfParent.weight, shown(perfParent, perfMissing).contribution, perfParent.threshold, [
+      row('errorRate', errorRate, textOf(errorRate, 2, '%'), t('card.nearZero'), '25%', part('performance', 0.25, errorRate == null ? null : 1 - clamp01(errorRate / 100)), true),
+      row('p99', p99, textOf(p99, 0, ` ${t('card.ms')}`), `≤ ${slaP95} ${t('card.ms')}`, '15%', part('performance', 0.15, p99Unit), true),
+      row('p95', p95, textOf(p95, 0, ` ${t('card.ms')}`), `≤ ${slaP95} ${t('card.ms')}`, '20%', part('performance', 0.2, p95Unit), true),
+      row('p50', p50, textOf(p50, 0, ` ${t('card.ms')}`), `≤ ${slaP50} ${t('card.ms')}`, '15%', part('performance', 0.15, p50Unit), true),
       row('actualRps', rps, textOf(rps, 1, ''), `≥ ${targetRps} RPS`, '15%', part('performance', 0.15, rpsUnit), false),
       row('TTFB', ttfb, textOf(ttfb, 0, ` ${t('card.ms')}`), `≤ ${TTFB_MS} ${t('card.ms')}`, '10%', part('performance', 0.1, ttfbUnit), true)
     ]),
-    metricBlock('reliability', parent('reliability').title, parent('reliability').score, parent('reliability').weight, parent('reliability').contribution, parent('reliability').threshold, [
-      row('availability', avail, textOf(avail, 1, '%'), '≥ 99.5%', '40%', part('reliability', 0.4, avail == null ? null : clamp01(avail / 100)), false),
-      row('errorRate', relErr, textOf(relErr, 2, '%'), t('card.lowerBetter'), '20%', part('reliability', 0.2, relErr == null ? null : 1 - clamp01(relErr / 100)), true),
+    metricBlock('reliability', relParent.title, shown(relParent, relMissing).score, relParent.weight, shown(relParent, relMissing).contribution, relParent.threshold, [
+      row('availability', avail, textOf(avail, 1, '%'), '≥ 99.5%', '25%', part('reliability', 0.25, avail == null ? null : clamp01(avail / 100)), false),
+      row('R', runRel, textOf(runRel, 1, '%'), `S/10, ≤ ${slaP95} ${t('card.ms')}`, '20%', part('reliability', 0.2, runRel == null ? null : clamp01(runRel / 100)), false),
+      row('errorRate', relErr, textOf(relErr, 2, '%'), t('card.lowerBetter'), '15%', part('reliability', 0.15, relErr == null ? null : 1 - clamp01(relErr / 100)), true),
       row('faultTolerance', fault, textOf(fault, 1, '%'), t('card.client4xx'), '20%', part('reliability', 0.2, fault == null ? null : clamp01(fault / 100)), false),
       row('dataIntegrity', integ, textOf(integ, 1, '%'), t('card.nearHundred'), '20%', part('reliability', 0.2, integ == null ? null : clamp01(integ / 100)), false),
-      row('MTTR (if CI/CD pipeline)', mttr, textOf(mttr, 0, ` ${t('card.min')}`), `≤ 30 ${t('card.min')}`, t('report.penalty'), mttr != null && mttr > 30 ? fmt(-10 * weightOf('reliability'), 1) : '0', true)
+      row('MTTR', mttr == null ? 0 : mttr, mttr == null ? t('report.byRegulation') : textOf(mttr, 0, ` ${t('card.min')}`), `≤ 30 ${t('card.min')}`, t('report.penalty'), mttr == null || mttr <= 30 ? '0' : fmt(-10 * weightOf('reliability'), 1), true, mttr == null)
     ]),
-    metricBlock('scalability', parent('scalability').title, parent('scalability').score, parent('scalability').weight, parent('scalability').contribution, parent('scalability').threshold, [
-      row('throughputScaling', asPct(scal.throughputScaling), textOf(asPct(scal.throughputScaling), 1, '%'), t('card.linearScale'), '35%', part('scalability', 0.35, clamp01(scal.throughputScaling)), false),
-      row('latencyDegradation', asPct(scal.latencyDegradation), textOf(asPct(scal.latencyDegradation), 1, '%'), t('card.noDegrade'), '25%', part('scalability', 0.25, scal.latencyDegradation == null ? null : 1 - clamp01(scal.latencyDegradation)), true),
+    metricBlock('scalability', testServer ? `${scalParent.title} · ${t('report.testServer')}` : scalParent.title, shown(scalParent, scalMissing).score, scalParent.weight, shown(scalParent, scalMissing).contribution, scalParent.threshold, [
+      row('throughputScaling', asPct(scal.throughputScaling), [textOf(asPct(scal.throughputScaling), 1, '%'), testServer ? t('report.testServer') : null].filter(Boolean).join(' · ') || null, t('card.linearScale'), '35%', part('scalability', 0.35, clamp01(scal.throughputScaling)), false),
+      row('latencyDegradation', asPct(scal.latencyDegradation), [textOf(asPct(scal.latencyDegradation), 1, '%'), testServer ? t('report.testServer') : null].filter(Boolean).join(' · ') || null, t('card.noDegrade'), '25%', part('scalability', 0.25, scal.latencyDegradation == null ? null : 1 - clamp01(scal.latencyDegradation)), true),
+      row('saturation', stages ? 1 : null, saturationText || none, 'p95 / RPS', '—', '—', false),
       row('cpuUsage', cpu, textOf(cpu, 1, '%'), t('card.lowerBetter'), '20%', part('scalability', 0.2, cpu == null ? null : 1 - clamp01(cpu / 100)), true),
       row('memoryUsage', mem, textOf(mem, 1, '%'), t('card.lowerBetter'), '20%', part('scalability', 0.2, mem == null ? null : 1 - clamp01(mem / 100)), true)
     ]),
@@ -177,9 +202,10 @@ function buildMetrics(snapshot, gate, t) {
       row('countMedium', num(sec.countMedium), textOf(num(sec.countMedium), 0, ''), '0', '−10', sec.countMedium == null ? none : fmt(-10 * num(sec.countMedium) * weightOf('security'), 1), true),
       row('countLow', num(sec.countLow), textOf(num(sec.countLow), 0, ''), '0', '−3', sec.countLow == null ? none : fmt(-3 * num(sec.countLow) * weightOf('security'), 1), true),
       row('countInfo', num(sec.countInfo), textOf(num(sec.countInfo), 0, ''), '0', '−0.5', sec.countInfo == null ? none : fmt(-0.5 * num(sec.countInfo) * weightOf('security'), 1), true),
-      row('authEnforcement', sec.authEnforcementFailed == null ? null : (sec.authEnforcementFailed ? 1 : 0), sec.authEnforcementFailed == null ? none : (sec.authEnforcementFailed ? t('card.authFail') : t('card.authOk')), t('card.authOk'), '−25', sec.authEnforcementFailed ? fmt(-25 * weightOf('security'), 1) : '0', true),
-      row('tls', sec.tlsDisabled == null ? null : (sec.tlsDisabled ? 1 : 0), sec.tlsDisabled == null ? none : (sec.tlsDisabled ? t('card.tlsOff') : t('card.tlsOn')), t('card.tlsOn'), '−30', sec.tlsDisabled ? fmt(-30 * weightOf('security'), 1) : '0', true),
-      row('sensitiveData', sec.sensitiveDataExposed == null ? null : (sec.sensitiveDataExposed ? 1 : 0), sec.sensitiveDataExposed == null ? none : (sec.sensitiveDataExposed ? t('card.dataLeak') : t('card.dataOk')), t('card.dataOk'), '−20', sec.sensitiveDataExposed ? fmt(-20 * weightOf('security'), 1) : '0', true)
+      row('authEnforcement', sec.authEnforcementFailed == null ? null : (sec.authEnforcementFailed ? 1 : 0), sec.authEnforcementFailed == null ? none : (sec.authDeclared === false ? t('card.authOpen') : sec.authEnforcementFailed ? t('card.authFail') : t('card.authOk')), t('card.authOk'), '−25', sec.authEnforcementFailed == null ? none : sec.authEnforcementFailed ? fmt(-25 * weightOf('security'), 1) : '0', true),
+      row('tls', testServer ? 0 : (sec.tlsDisabled == null ? null : (sec.tlsDisabled ? 1 : 0)), testServer ? t('report.testServer') : (sec.tlsDisabled == null ? none : (sec.tlsDisabled ? t('card.tlsOff') : t('card.tlsOn'))), t('card.tlsOn'), '−30', testServer ? '0' : (sec.tlsDisabled == null ? none : sec.tlsDisabled ? fmt(-30 * weightOf('security'), 1) : '0'), true),
+      row('sensitiveData', sec.sensitiveDataExposed == null ? null : (sec.sensitiveDataExposed ? 1 : 0), sec.sensitiveDataExposed == null ? none : (sec.sensitiveDataExposed ? t('card.dataLeak') : t('card.dataOk')), t('card.dataOk'), '−20', sec.sensitiveDataExposed == null ? none : sec.sensitiveDataExposed ? fmt(-20 * weightOf('security'), 1) : '0', true),
+      row('hardcodedSecretsCount', secretCount, textOf(secretCount, 0, ''), '0', '−20', secretRatio == null ? none : fmt(-20 * secretRatio * weightOf('security'), 1), true)
     ]),
     metricBlock('compatibility', parent('compatibility').title, parent('compatibility').score, parent('compatibility').weight, parent('compatibility').contribution, parent('compatibility').threshold, [
       row('interoperability', asPct(comp.interoperability), textOf(asPct(comp.interoperability), 1, '%'), 'Accept / Content-Type', '30%', part('compatibility', 0.3, clamp01(comp.interoperability)), false),
@@ -187,18 +213,17 @@ function buildMetrics(snapshot, gate, t) {
       row('openApiCompliance', asPct(comp.openApiCompliance), textOf(asPct(comp.openApiCompliance), 1, '%'), 'Spectral', '25%', part('compatibility', 0.25, clamp01(comp.openApiCompliance)), false),
       row('contentNegotiation', asPct(comp.contentNegotiation), textOf(asPct(comp.contentNegotiation), 1, '%'), '406 / 415', '20%', part('compatibility', 0.2, clamp01(comp.contentNegotiation)), false)
     ]),
-    metricBlock('documentation', parent('documentation').title, parent('documentation').score, parent('documentation').weight, parent('documentation').contribution, parent('documentation').threshold, [
+    metricBlock('documentation', parent('documentation').title, shown(parent('documentation'), docMissing).score, parent('documentation').weight, shown(parent('documentation'), docMissing).contribution, parent('documentation').threshold, [
       row('openApiCoverage', asPct(doc.openApiCoverage), textOf(asPct(doc.openApiCoverage), 1, '%'), '≥ 95%', '40%', part('documentation', 0.4, clamp01(doc.openApiCoverage)), false),
       row('schemaCompleteness', asPct(doc.schemaCompleteness), textOf(asPct(doc.schemaCompleteness), 1, '%'), '≥ 95%', '30%', part('documentation', 0.3, clamp01(doc.schemaCompleteness)), false),
       row('errorCodesCoverage', asPct(doc.errorCodesCoverage), textOf(asPct(doc.errorCodesCoverage), 1, '%'), '≥ 95%', '20%', part('documentation', 0.2, clamp01(doc.errorCodesCoverage)), false),
       row('changelogPresence', asPct(doc.changelogPresence), textOf(asPct(doc.changelogPresence), 0, '%'), t('report.present'), '5%', part('documentation', 0.05, clamp01(doc.changelogPresence)), false),
       row('readmePresence', asPct(doc.readmePresence), textOf(asPct(doc.readmePresence), 0, '%'), t('report.present'), '5%', part('documentation', 0.05, clamp01(doc.readmePresence)), false)
     ]),
-    metricBlock('portability', parent('portability').title, parent('portability').score, parent('portability').weight, parent('portability').contribution, parent('portability').threshold, [
-      row('installability (if CI/CD pipeline)', asPct(port.installability), textOf(asPct(port.installability), 1, '%'), 'docker compose', '30%', part('portability', 0.3, clamp01(port.installability)), false),
-      row('adaptability (if CI/CD pipeline)', asPct(port.adaptability), textOf(asPct(port.adaptability), 1, '%'), t('card.images'), '30%', part('portability', 0.3, clamp01(port.adaptability)), false),
-      row('replaceability (if CI/CD pipeline)', asPct(port.replaceability), textOf(asPct(port.replaceability), 1, '%'), '6/6', '20%', part('portability', 0.2, clamp01(port.replaceability)), false),
-      row('hardcodedSecretsCount', num(port.hardcodedSecretsCount), textOf(num(port.hardcodedSecretsCount), 0, ''), '0', '20%', part('portability', 0.2, port.hardcodedSecretsCount == null ? null : 1 - clamp01((port.totalChecks > 0 ? port.hardcodedSecretsCount / port.totalChecks : (port.hardcodedSecretsCount > 0 ? 1 : 0)))), true)
+    metricBlock('portability', parent('portability').title, shown(parent('portability'), portMissing).score, parent('portability').weight, shown(parent('portability'), portMissing).contribution, parent('portability').threshold, [
+      row('installability', asPct(port.installability), textOf(asPct(port.installability), 1, '%'), t('report.composeFile'), '37.5%', part('portability', 0.375, clamp01(port.installability)), false),
+      row('adaptability', asPct(port.adaptability), textOf(asPct(port.adaptability), 1, '%'), t('card.noLatest'), '37.5%', part('portability', 0.375, clamp01(port.adaptability)), false),
+      row('replaceability', asPct(port.replaceability), textOf(asPct(port.replaceability), 1, '%'), t('report.externalConfig'), '25%', part('portability', 0.25, clamp01(port.replaceability)), false)
     ])
   ];
   return blocks;
@@ -248,11 +273,12 @@ function projectFacts(ctx, t, locale, run) {
   const threshold = num(ctx.summary?.recommendedScore) ?? num(gate.passThreshold) ?? 85;
   const startedAt = run?.createdAt || latest.measuredAt;
   const finishedAt = run?.finishedAt;
-  const stamp = (value) => (value ? new Date(value).toLocaleString(locale) : '—');
+  const stamp = formatDateTime;
   return [
     [t('report.project'), project.name || '—'],
     [t('report.description'), project.description || '—'],
     [t('report.environment'), env],
+    [t('projects.allowHttp'), project.allowHttp || latest?.extras?.testServer ? t('report.testServer') : '—'],
     [t('report.baseUrl'), project.baseUrl || '—'],
     [t('report.server'), project.targetServer || '—'],
     [t('report.memory'), project.serverMemory || '—'],
@@ -311,7 +337,7 @@ export async function downloadQualityReport(ctx, t, locale) {
     startY: 36,
     margin: { left: margin, right: margin, top: 16, bottom: 14 },
     theme: 'plain',
-    styles: { font: 'DejaVu', fontSize: 8, cellPadding: 1.4, textColor: [20, 32, 48], overflow: 'ellipsize' },
+    styles: { font: 'DejaVu', fontSize: 8, cellPadding: 1.4, textColor: [20, 32, 48], overflow: 'linebreak' },
     columnStyles: {
       0: { cellWidth: labelWidth, fontStyle: 'bold', textColor: [20, 32, 48] },
       1: { cellWidth: valueWidth },
@@ -322,8 +348,8 @@ export async function downloadQualityReport(ctx, t, locale) {
   });
 
   const previous = previousSnapshot(ctx);
-  const beforeAt = previous?.measuredAt ? new Date(previous.measuredAt).toLocaleString(locale) : '';
-  const currentAt = ctx.latest?.measuredAt ? new Date(ctx.latest.measuredAt).toLocaleString(locale) : '—';
+  const beforeAt = previous?.measuredAt ? formatDateTime(previous.measuredAt) : '';
+  const currentAt = ctx.latest?.measuredAt ? formatDateTime(ctx.latest.measuredAt) : '—';
   const when = previous?.measuredAt
     ? `${t('report.improvements')}: ${t('report.was')} ${beforeAt} → ${t('report.current')} ${currentAt}`
     : t('report.noPrev');
@@ -358,7 +384,9 @@ export async function downloadQualityReport(ctx, t, locale) {
     ]);
     block.children.forEach((child, childIndex) => {
       const before = was?.children?.[childIndex];
-      const compared = shift(child.raw, before?.raw, child.lowerBetter, t, Boolean(previous), before?.text);
+      const compared = child.settled
+        ? [before?.text || '—', '0', t('report.same')]
+        : shift(child.raw, before?.raw, child.lowerBetter, t, Boolean(previous), before?.text);
       body.push([`  ${child.name}`, child.text, child.weight, child.contribution, child.goal, ...compared]);
     });
   });
@@ -374,7 +402,7 @@ export async function downloadQualityReport(ctx, t, locale) {
     startY: noteY + noteLines.length * 10,
     margin: { left: margin, right: margin, bottom: 14 },
     tableWidth: contentWidth,
-    styles: { font: 'DejaVu', fontSize: 8, cellPadding: 1.5, overflow: 'ellipsize', valign: 'middle', textColor: [20, 32, 48] },
+    styles: { font: 'DejaVu', fontSize: 8, cellPadding: 1.5, overflow: 'linebreak', valign: 'middle', textColor: [20, 32, 48] },
     headStyles: { font: 'DejaVu', fontStyle: 'bold', fillColor: [15, 40, 72], textColor: 255, fontSize: 7, overflow: 'linebreak', cellPadding: 1.6, halign: 'center' },
     head: [[t('report.metric'), t('report.value'), t('report.weight'), t('report.contribution'), t('report.goal'), t('report.was'), t('report.delta'), t('report.result')]],
     body,
@@ -401,7 +429,7 @@ export async function downloadRunReport(run, project, gate, t, locale) {
 
   const margin = 22;
   const contentWidth = doc.internal.pageSize.getWidth() - margin * 2;
-  const stamp = (value) => (value ? new Date(value).toLocaleString(locale) : '—');
+  const stamp = formatDateTime;
   const kazakh = String(locale || '').toLowerCase().startsWith('kk');
   const author = (kazakh ? (run.testerShortKz || run.testerShortRu) : (run.testerShortRu || run.testerShortKz))
     || run.startedBy
@@ -436,7 +464,7 @@ export async function downloadRunReport(run, project, gate, t, locale) {
     startY: 44,
     margin: { left: margin, right: margin, top: 16, bottom: 14 },
     theme: 'plain',
-    styles: { font: 'DejaVu', fontSize: 8, cellPadding: 1.4, textColor: [20, 32, 48], overflow: 'ellipsize' },
+    styles: { font: 'DejaVu', fontSize: 8, cellPadding: 1.4, textColor: [20, 32, 48], overflow: 'linebreak' },
     columnStyles: {
       0: { cellWidth: labelWidth, textColor: [80, 90, 105] },
       1: { cellWidth: valueWidth },
@@ -460,7 +488,7 @@ export async function downloadRunReport(run, project, gate, t, locale) {
     startY: doc.lastAutoTable.finalY + 12,
     margin: { left: margin, right: margin, bottom: 14 },
     tableWidth: contentWidth,
-    styles: { font: 'DejaVu', fontSize: 8, cellPadding: 1.5, overflow: 'ellipsize', valign: 'middle', textColor: [20, 32, 48] },
+    styles: { font: 'DejaVu', fontSize: 8, cellPadding: 1.5, overflow: 'linebreak', valign: 'middle', textColor: [20, 32, 48] },
     headStyles: { font: 'DejaVu', fontStyle: 'bold', fillColor: [15, 40, 72], textColor: 255, fontSize: 7, overflow: 'linebreak', cellPadding: 1.6 },
     head: [[t('report.metric'), t('report.value'), t('report.weight'), t('report.contribution')]],
     body

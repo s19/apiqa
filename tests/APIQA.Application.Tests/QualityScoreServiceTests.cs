@@ -18,7 +18,7 @@ public class QualityScoreServiceTests
     private static SecMetrics PerfectSec() => new(0, 0, 0, 0);
     private static CompMetrics PerfectComp() => new(1, 1, 1, 1);
     private static DocMetrics PerfectDoc() => new(1, 1, 1, 1, 1);
-    private static PortMetrics PerfectPort() => new(1, 1, 1, 0, 10);
+    private static PortMetrics PerfectPort() => new(1, 1, 1);
 
     [Fact]
     public void Perfect_metrics_yield_high_score_and_pass()
@@ -28,6 +28,19 @@ public class QualityScoreServiceTests
         Assert.True(r.Overall >= 90);
         Assert.Equal(QualityStatus.PASS, r.Status);
         Assert.Equal(100, r.Security);
+    }
+
+    [Fact]
+    public void Secrets_penalize_security_and_leave_portability()
+    {
+        var clean = _svc.Compute(PerfectPerf(), PerfectRel(), PerfectScal(), PerfectFunc(),
+            PerfectSec(), PerfectComp(), PerfectDoc(), PerfectPort());
+        var leaked = _svc.Compute(PerfectPerf(), PerfectRel(), PerfectScal(), PerfectFunc(),
+            new SecMetrics(0, 0, 0, 0, false, false, false, 5, 5),
+            PerfectComp(), PerfectDoc(), PerfectPort());
+        Assert.Equal(80, leaked.Security);
+        Assert.Equal(clean.Portability, leaked.Portability);
+        Assert.Equal(100, ComputeSec(new SecMetrics(0, 0, 0, 0)));
     }
 
     [Fact]
@@ -44,7 +57,7 @@ public class QualityScoreServiceTests
     {
         var withPenalty = ComputeRel(new RelMetrics(1, 0, 1, 1, 45));
         var without = ComputeRel(new RelMetrics(1, 0, 1, 1, 10));
-        Assert.Equal(without - 10, withPenalty);
+        Assert.Equal(without!.Value - 10, withPenalty);
     }
 
     [Fact]
@@ -56,7 +69,12 @@ public class QualityScoreServiceTests
     [Fact]
     public void Custom_gate_warn_threshold_applies()
     {
-        var cfg = new QualityGateConfig { PassThreshold = 90, WarnThreshold = 80, MinSecurityScore = 85 };
+        var cfg = new QualityGateConfig
+        {
+            PassThreshold = 90, WarnThreshold = 80, MinSecurityScore = 85,
+            WeightPerf = 0.5, WeightRel = 0.5, WeightScal = 0, WeightFunc = 0,
+            WeightSec = 0, WeightComp = 0, WeightDoc = 0, WeightPort = 0
+        };
         var r = _svc.Compute(
             new PerfMetrics(0.2, 400, 500, 180, 200, 50, 100, 200),
             PerfectRel(), PerfectScal(), PerfectFunc(), PerfectSec(),
@@ -120,5 +138,46 @@ public class QualityScoreServiceTests
         cfg.WeightPerf = 0.5;
         var errors = cfg.Validate();
         Assert.Contains(errors, e => e.Contains("сумма весов"));
+    }
+
+    [Fact]
+    public void Perf_weight_of_p99_is_fifteen_percent()
+    {
+        var score = ComputePerf(new PerfMetrics(1, 0, 500, 0, 200, 100, 100, 0, 0));
+        Assert.Equal(75, score);
+    }
+
+    [Fact]
+    public void Reliability_weight_of_run_success_is_twenty_percent()
+    {
+        var score = ComputeRel(new RelMetrics(0, 0, 1, 1, 0, 1));
+        Assert.Equal(75, score);
+    }
+
+    [Fact]
+    public void Null_share_is_neither_zero_nor_one()
+    {
+        Assert.Equal(100, ComputeDoc(new DocMetrics(1, 1, 1, null, null)));
+        Assert.Equal(0, ComputeDoc(new DocMetrics(0, null, null, null, null)));
+        Assert.Null(ComputeDoc(new DocMetrics(null, null, null, null, null)));
+    }
+
+    [Fact]
+    public void Mttr_penalty_applies_only_when_a_value_is_passed()
+    {
+        var missing = ComputeRel(new RelMetrics(1, 0, 1, 1, null, 1));
+        var measured = ComputeRel(new RelMetrics(1, 0, 1, 1, 0, 1));
+        Assert.Equal(measured, missing);
+        Assert.Equal(measured!.Value - 10, ComputeRel(new RelMetrics(1, 0, 1, 1, 45, 1)));
+    }
+
+    [Fact]
+    public void Unmeasured_group_cannot_grant_pass()
+    {
+        var result = _svc.Compute(
+            PerfectPerf(), PerfectRel(), PerfectScal(), PerfectFunc(), PerfectSec(),
+            PerfectComp(), new DocMetrics(null, null, null, null, null), PerfectPort());
+        Assert.NotEqual(QualityStatus.PASS, result.Status);
+        Assert.Contains("documentation", result.Unmeasured);
     }
 }
