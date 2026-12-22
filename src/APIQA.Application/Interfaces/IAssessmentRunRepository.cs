@@ -6,7 +6,7 @@ public interface IAssessmentRunRepository
 {
     Task AddAsync(AssessmentRun run, CancellationToken ct = default);
     Task<AssessmentRun?> GetAsync(Guid id, CancellationToken ct = default);
-    Task<IReadOnlyList<AssessmentRun>> ListByProjectAsync(Guid projectId, CancellationToken ct = default);
+    Task<IReadOnlyList<AssessmentRun>> ListByProjectAsync(Guid projectId, int take = 50, CancellationToken ct = default);
     Task<int> CountByProjectAsync(Guid projectId, CancellationToken ct = default);
     Task<int> CountUpToAsync(Guid projectId, DateTime createdAt, CancellationToken ct = default);
     Task<AssessmentRun?> GetLatestAsync(Guid projectId, CancellationToken ct = default);

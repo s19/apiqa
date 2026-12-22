@@ -50,12 +50,12 @@ export default function Layout() {
         </button>
         <div className="brand-lockup">
           <span className="logo-mark">
-            <img src={`${A}/47c8a.png`} alt="ETC emblem" />
+            <img src={`${A}/47c8a.png`} alt="TEC emblem" />
             <span>API</span>
           </span>
           {!collapsed && (
             <div>
-              <strong>ETC</strong>
+              <strong>TEC</strong>
               <p>{t('brand.line1')}</p>
             </div>
           )}

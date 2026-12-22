@@ -1,6 +1,6 @@
 services:
   zap:
-    image: ${ZAP_IMAGE:-zaproxy/zap-stable:2.15.0}
+    image: ${ZAP_IMAGE:-zaproxy/zap-stable:2.17.1}
     container_name: zap
     restart: unless-stopped
     command: >

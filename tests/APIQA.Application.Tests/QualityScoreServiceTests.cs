@@ -39,6 +39,10 @@ public class QualityScoreServiceTests
             new SecMetrics(0, 0, 0, 0, false, false, false, 5, 5),
             PerfectComp(), PerfectDoc(), PerfectPort());
         Assert.Equal(80, leaked.Security);
+        var oneAmongMany = _svc.Compute(PerfectPerf(), PerfectRel(), PerfectScal(), PerfectFunc(),
+            new SecMetrics(0, 0, 0, 0, false, false, false, 1, 2321),
+            PerfectComp(), PerfectDoc(), PerfectPort());
+        Assert.Equal(80, oneAmongMany.Security);
         Assert.Equal(clean.Portability, leaked.Portability);
         Assert.Equal(100, ComputeSec(new SecMetrics(0, 0, 0, 0)));
     }

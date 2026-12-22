@@ -76,7 +76,9 @@ export default function ProjectsPage() {
       for (const project of items) {
         const before = scanState.current.get(project.id);
         const wasScanning = before === 'queued' || before === 'running';
-        if (wasScanning && !isScanning(project) && project.runStatus !== 'failed') {
+        if (wasScanning && project.runStatus === 'incompleted') {
+          NotificationManager.warning('incompleted', project.name);
+        } else if (wasScanning && !isScanning(project) && project.runStatus !== 'failed') {
           NotificationManager.success(t('projects.runFinishedNamed', { name: project.name }), t('success'));
         }
       }

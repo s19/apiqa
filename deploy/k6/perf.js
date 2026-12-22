@@ -33,11 +33,14 @@ const stageLowReqs = new Counter('stage_low_reqs');
 const stageMidReqs = new Counter('stage_mid_reqs');
 const stageHighReqs = new Counter('stage_high_reqs');
 
+const stageTail = 10;
+const stageStep = stageSeconds + stageTail;
+
 export const options = stages ? {
   scenarios: {
-    low: { executor: 'constant-vus', vus: 1, duration: stageSeconds + 's', tags: { stage: 'low' } },
-    mid: { executor: 'constant-vus', vus: 4, duration: stageSeconds + 's', startTime: stageSeconds + 's', tags: { stage: 'mid' } },
-    high: { executor: 'constant-vus', vus: 8, duration: stageSeconds + 's', startTime: (stageSeconds * 2) + 's', tags: { stage: 'high' } }
+    low: { executor: 'constant-vus', vus: 1, duration: stageSeconds + 's', startTime: '0s', gracefulStop: stageTail + 's', tags: { stage: 'low' } },
+    mid: { executor: 'constant-vus', vus: 4, duration: stageSeconds + 's', startTime: stageStep + 's', gracefulStop: stageTail + 's', tags: { stage: 'mid' } },
+    high: { executor: 'constant-vus', vus: 8, duration: stageSeconds + 's', startTime: (stageStep * 2) + 's', gracefulStop: stageTail + 's', tags: { stage: 'high' } }
   },
   summaryTrendStats: ['med', 'p(95)', 'p(99)', 'avg', 'min', 'max']
 } : {
@@ -46,7 +49,8 @@ export const options = stages ? {
       executor: 'shared-iterations',
       vus: func ? 1 : (load ? vus : 1),
       iterations: func ? 1 : (load ? iterations : samples),
-      maxDuration: func ? '25s' : '40s'
+      maxDuration: func ? '25s' : '40s',
+      gracefulStop: '5s'
     }
   },
   summaryTrendStats: ['med', 'p(95)', 'p(99)', 'avg', 'min', 'max']
@@ -60,7 +64,7 @@ function request(methodName, target, extraHeaders) {
     headers['Content-Type'] = headers['Content-Type'] || 'application/json';
     body = '{}';
   }
-  return http.request(methodName, target, body, { headers, timeout: '30s' });
+  return http.request(methodName, target, body, { headers, timeout: stages ? '8s' : '30s' });
 }
 
 function isJson(res) {

@@ -394,18 +394,23 @@ def parse_json_object(raw):
     text = (raw or "").strip()
     if not text:
         return None
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError:
-        start = text.find("{")
-        end = text.rfind("}")
-        if start < 0 or end <= start:
-            return None
+    decoder = json.JSONDecoder()
+    index = 0
+    first = None
+    while True:
+        start = text.find("{", index)
+        if start < 0:
+            return first
         try:
-            data = json.loads(text[start:end + 1])
+            data, end = decoder.raw_decode(text[start:])
         except json.JSONDecodeError:
-            return None
-    return data if isinstance(data, dict) else None
+            index = start + 1
+            continue
+        if isinstance(data, dict):
+            if "results" in data:
+                return data
+            first = first or data
+        index = start + max(end, 1)
 
 
 SECRET_RE = re.compile(
@@ -414,13 +419,19 @@ SECRET_RE = re.compile(
 CODE_EXT = {".cs", ".js", ".ts", ".tsx", ".jsx", ".json", ".yml", ".yaml", ".env", ".xml", ".config", ".properties", ".py", ".java", ".php"}
 
 
+def semgrep_report(raw):
+    data = parse_json_object(raw)
+    return data if isinstance(data, dict) and "results" in data else None
+
+
 def scan_secrets(root):
     proc = run([
         "semgrep", "--config", "p/secrets", "--json", "--quiet", "--metrics=off",
         "--timeout", "0", "--timeout-threshold", "0",
-        "--exclude", "node_modules", "--exclude", ".git", "--exclude", "bin", "--exclude", "obj", root
+        "--exclude", "node_modules", "--exclude", ".git", "--exclude", "bin", "--exclude", "obj",
+        "--exclude", "tests", "--exclude", "test", root
     ], timeout=None, check=False)
-    data = parse_json_object(proc.stdout)
+    data = semgrep_report(proc.stdout) or semgrep_report(proc.stderr)
     if data is not None and "results" in data:
         findings = []
         for item in (data.get("results") or [])[:40]:
@@ -432,13 +443,23 @@ def scan_secrets(root):
     return local_secrets(root)
 
 
+def is_test_dir(name):
+    low = name.lower()
+    return low in {"test", "tests", "__tests__"} or low.endswith("tests")
+
+
+def is_test_file(name):
+    low = name.lower()
+    return low.endswith("tests.cs") or low.endswith("test.cs") or ".test." in low or ".spec." in low
+
+
 def local_secrets(root):
     findings = []
     files = 0
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in SKIP]
+        dirnames[:] = [d for d in dirnames if d not in SKIP and not is_test_dir(d)]
         for name in filenames:
-            if os.path.splitext(name)[1].lower() not in CODE_EXT:
+            if os.path.splitext(name)[1].lower() not in CODE_EXT or is_test_file(name):
                 continue
             path = os.path.join(dirpath, name)
             try:

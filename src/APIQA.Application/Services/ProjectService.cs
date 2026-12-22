@@ -1,4 +1,5 @@
-﻿using APIQA.Application.DTOs;
+﻿using System.Text.Json;
+using APIQA.Application.DTOs;
 using APIQA.Application.Interfaces;
 using APIQA.Domain.Entities;
 using APIQA.Domain.Enums;
@@ -9,9 +10,16 @@ namespace APIQA.Application.Services;
 
 public class ProjectService
 {
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true
+    };
+
     private readonly IProjectRepository _projects;
     private readonly IApiEndpointRepository _endpoints;
     private readonly IQualityResultRepository _results;
+    private readonly IAssessmentRunRepository _runs;
     private readonly IUnitOfWork _uow;
     private readonly IMapper _mapper;
     private readonly ISecretProtector _secrets;
@@ -20,6 +28,7 @@ public class ProjectService
         IProjectRepository projects,
         IApiEndpointRepository endpoints,
         IQualityResultRepository results,
+        IAssessmentRunRepository runs,
         IUnitOfWork uow,
         IMapper mapper,
         ISecretProtector secrets)
@@ -27,6 +36,7 @@ public class ProjectService
         _projects = projects;
         _endpoints = endpoints;
         _results = results;
+        _runs = runs;
         _uow = uow;
         _mapper = mapper;
         _secrets = secrets;
@@ -169,10 +179,31 @@ public class ProjectService
         var averages = new SubScores(
             Math.Round(perf / n, 2), Math.Round(rel / n, 2), Math.Round(scal / n, 2), Math.Round(func / n, 2),
             Math.Round(secSum / n, 2), Math.Round(comp / n, 2), Math.Round(doc / n, 2), Math.Round(port / n, 2));
+        var run = await _runs.GetLatestScoredAsync(projectId, ct);
+        var runScores = run is null ? null : ParseScores(run.SubScoresJson);
+        if (run?.Score is double runScore && runScores is not null)
+        {
+            var tested = CountEndpoints(run.EndpointsJson);
+            return new ProjectQualitySummary(
+                projectId, p.ApiEndpoints.Count, tested > 0 ? tested : summaries.Count,
+                Math.Round(runScore, 2), recommended, scores.Min(), scores.Max(),
+                pass, warn, fail, run.GateStatus ?? gate.Status.ToString(), run.Verdict ?? gate.Verdict,
+                summaries, runScores, runScores.Security);
+        }
         return new ProjectQualitySummary(
             projectId, p.ApiEndpoints.Count, summaries.Count,
             avg, recommended, scores.Min(), scores.Max(),
             pass, warn, fail, gate.Status.ToString(), gate.Verdict, summaries, averages, Math.Round(sec, 2));
+    }
+
+    private static SubScores? ParseScores(string? json) =>
+        string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<SubScores>(json, Json);
+
+    private static int CountEndpoints(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return 0;
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement.GetArrayLength() : 0;
     }
 
     private static GateConfigDto ToGateDto(Project p)

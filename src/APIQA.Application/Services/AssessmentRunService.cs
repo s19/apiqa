@@ -117,7 +117,7 @@ public class AssessmentRunService
     public async Task ProcessAsync(Guid runId, CancellationToken ct)
     {
         var run = await _runs.GetAsync(runId, CancellationToken.None);
-        if (run is null || run.Status is RunStatuses.Cancelled or RunStatuses.Completed or RunStatuses.Failed)
+        if (run is null || run.Status is RunStatuses.Cancelled or RunStatuses.Completed or RunStatuses.Incompleted or RunStatuses.Failed)
             return;
         if (_cancel.IsRequested(runId))
         {
@@ -135,7 +135,7 @@ public class AssessmentRunService
                 IncludeSecurityScan: true, AllowUnsafeMethods: false, FailOnWarn: run.FailOnWarn,
                 Trigger: run.Trigger), ct);
             run.Progress = 100;
-            run.Status = RunStatuses.Completed;
+            run.Status = result.Verdict == "incompleted" ? RunStatuses.Incompleted : RunStatuses.Completed;
             run.Score = result.OverallScore;
             run.Threshold = result.RecommendedScore;
             run.ThresholdSource = result.ThresholdSource;
@@ -203,9 +203,9 @@ public class AssessmentRunService
         return Map(run, MatchProfile(profiles, run.StartedBy), number);
     }
 
-    public async Task<IReadOnlyList<AssessmentRunDto>> ListAsync(Guid projectId, CancellationToken ct)
+    public async Task<IReadOnlyList<AssessmentRunDto>> ListAsync(Guid projectId, CancellationToken ct, int? limit = null)
     {
-        var runs = await _runs.ListByProjectAsync(projectId, ct);
+        var runs = await _runs.ListByProjectAsync(projectId, limit ?? 50, ct);
         var total = await _runs.CountByProjectAsync(projectId, ct);
         var profiles = await _profiles.ListAsync(ct);
         return runs.Select((run, index) => Map(run, MatchProfile(profiles, run.StartedBy), total - index)).ToList();
@@ -306,7 +306,7 @@ public class AssessmentRunService
         var run = new AssessmentRun
         {
             ProjectId = result.ProjectId,
-            Status = RunStatuses.Completed,
+            Status = result.Verdict == "incompleted" ? RunStatuses.Incompleted : RunStatuses.Completed,
             Progress = 100,
             Score = result.OverallScore,
             Threshold = result.RecommendedScore,

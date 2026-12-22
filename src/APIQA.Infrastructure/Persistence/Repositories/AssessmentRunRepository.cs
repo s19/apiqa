@@ -15,11 +15,11 @@ public class AssessmentRunRepository : IAssessmentRunRepository
     public Task<AssessmentRun?> GetAsync(Guid id, CancellationToken ct = default) =>
         _db.AssessmentRuns.FirstOrDefaultAsync(x => x.Id == id, ct);
 
-    public async Task<IReadOnlyList<AssessmentRun>> ListByProjectAsync(Guid projectId, CancellationToken ct = default) =>
+    public async Task<IReadOnlyList<AssessmentRun>> ListByProjectAsync(Guid projectId, int take = 50, CancellationToken ct = default) =>
         await _db.AssessmentRuns.AsNoTracking()
             .Where(x => x.ProjectId == projectId)
             .OrderByDescending(x => x.CreatedAt)
-            .Take(50)
+            .Take(Math.Clamp(take, 1, 500))
             .ToListAsync(ct);
 
     public Task<int> CountByProjectAsync(Guid projectId, CancellationToken ct = default) =>

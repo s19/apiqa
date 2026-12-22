@@ -311,10 +311,6 @@ function SecBody({ ctx, alerts, scan }) {
   const extras = extrasOf(ctx.latest);
   const secrets = extras.secrets || [];
   const secretsCount = num(m.hardcodedSecretsCount ?? port.hardcodedSecretsCount);
-  const secretsTotal = num(m.totalChecks ?? port.totalChecks);
-  const secretsRatio = secretsCount == null && secretsTotal == null
-    ? null
-    : (secretsTotal > 0 ? Math.min(1, (secretsCount || 0) / secretsTotal) : ((secretsCount || 0) > 0 ? 1 : 0));
   const score = num(ctx.latest?.scores?.security);
   const steps = [
     { name: '100', v: 100 },
@@ -323,7 +319,7 @@ function SecBody({ ctx, alerts, scan }) {
     { name: 'Low', v: -(low || 0) * 3 },
     { name: 'Info', v: -(info || 0) * 0.5 },
     { name: t('card.flags'), v: -(m.authEnforcementFailed ? 25 : 0) - (testServer ? 0 : (m.tlsDisabled ? 30 : 0)) - (m.sensitiveDataExposed ? 20 : 0) },
-    { name: 'Secrets', v: secretsRatio == null ? 0 : -20 * secretsRatio }
+    { name: 'Secrets', v: secretsCount == null ? 0 : (secretsCount > 0 ? -20 : 0) }
   ];
   let acc = 0;
   const water = steps.map((s) => {

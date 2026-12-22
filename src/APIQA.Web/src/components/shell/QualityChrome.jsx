@@ -56,7 +56,7 @@ export default function QualityChrome({ ctx }) {
 
   const download = () => {
     const blob = new Blob([
-      `ETC API Quality Assessment\n${selectedEndpoint?.name || 'API'}\nQuality status: ${tone.label}\nScore: ${fmt(latest?.overallScore ?? summary?.averageScore, 0)}`
+      `TEC API Quality Assessment\n${selectedEndpoint?.name || 'API'}\nQuality status: ${tone.label}\nScore: ${fmt(latest?.overallScore ?? summary?.averageScore, 0)}`
     ], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

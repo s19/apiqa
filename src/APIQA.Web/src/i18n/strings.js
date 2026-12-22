@@ -38,7 +38,7 @@ export const strings = {
       submit: 'Войти',
       submitting: 'Вход…',
       mfa: 'Вход защищен двухфакторной аутентификацией (2FA)',
-      footer: '© 2026 ETC. Все права защищены.',
+      footer: '© 2026 TEC. Все права защищены.',
       showPassword: 'Показать пароль'
     },
     header: {
@@ -218,6 +218,7 @@ export const strings = {
       blockSecWarn: 'BLOCK: Sec {sec} < {n}',
       secNoData: 'Sec нет данных',
       qTrend: 'Динамика Q по сборкам',
+      week: 'Неделя',
       changed: 'Что ухудшилось',
       noPrev: 'Нет предыдущей сборки',
       was: 'Было',
@@ -490,7 +491,7 @@ export const strings = {
       submit: 'Жүйеге кіру',
       submitting: 'Кіру…',
       mfa: 'Кіру екі факторлы аутентификациямен (2FA) қорғалған',
-      footer: '© 2026 ETC. Барлық құқықтар қорғалған.',
+      footer: '© 2026 TEC. Барлық құқықтар қорғалған.',
       showPassword: 'Құпия сөзді көрсету'
     },
     header: {
@@ -818,11 +819,11 @@ export const strings = {
     success: 'Success',
     error: 'Error',
     brand: {
-      title: 'ITC',
-      line1: 'Engineering and Technical Center',
+      title: 'TEC',
+      line1: 'Technical Engineering Center',
       line2: '',
       line3: '',
-      full: 'Engineering and Technical Center'
+      full: 'Technical Engineering Center'
     },
     login: {
       welcome: 'Welcome',
@@ -834,7 +835,7 @@ export const strings = {
       submit: 'Sign in',
       submitting: 'Signing in…',
       mfa: 'Sign-in is protected by two-factor authentication (2FA)',
-      footer: '© 2026 ETC. All rights reserved.',
+      footer: '© 2026 TEC. All rights reserved.',
       showPassword: 'Show password'
     },
     nav: {
@@ -991,7 +992,7 @@ export const strings = {
       penalty: 'penalty if > 30 min',
       byRegulation: 'in line with the regulation',
       present: 'file present',
-      improvements: 'Scan improvement',
+      improvements: 'Scan',
       indicator: 'Indicator',
       was: 'Before',
       now: 'After',
@@ -1028,6 +1029,7 @@ export const strings = {
       blockSecWarn: 'BLOCK: Sec {sec} < {n}',
       secNoData: 'Sec: no data',
       qTrend: 'Q trend across builds',
+      week: 'Week',
       changed: 'What got worse',
       noPrev: 'No previous build',
       was: 'Was',

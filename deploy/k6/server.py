@@ -37,7 +37,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             latency = run_k6("latency", url, method, body)
             load = run_k6("load", url, method, body)
-            stages = run_k6("stages", url, method, body, 40)
+            stages = run_k6("stages", url, method, body, 90)
             func = run_k6("func", url, method, body)
         except Exception as ex:
             self._json(502, {"error": str(ex)})
@@ -97,7 +97,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
 
-def run_k6(phase, url, method, body, timeout=45):
+def run_k6(phase, url, method, body, timeout=60):
     env = os.environ.copy()
     env.update({
         "TARGET_URL": url,
@@ -111,7 +111,7 @@ def run_k6(phase, url, method, body, timeout=45):
     with tempfile.TemporaryDirectory() as folder:
         summary = os.path.join(folder, "summary.json")
         proc = subprocess.run(
-            [K6, "run", "--quiet", "--summary-export", summary, SCRIPT],
+            [K6, "run", "--quiet", "--address", "127.0.0.1:0", "--summary-export", summary, SCRIPT],
             env=env,
             capture_output=True,
             text=True,

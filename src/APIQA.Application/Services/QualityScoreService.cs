@@ -133,10 +133,7 @@ public class QualityScoreService : IQualityScoreService
     {
         if (m.HardcodedSecretsCount is null && m.TotalChecks is null)
             return 0;
-        var total = m.TotalChecks ?? 0;
-        var count = m.HardcodedSecretsCount ?? 0;
-        var ratio = total > 0 ? (double)count / total : count > 0 ? 1.0 : 0.0;
-        return 20.0 * Clamp01(ratio);
+        return (m.HardcodedSecretsCount ?? 0) > 0 ? 20.0 : 0.0;
     }
 
     public static double ComputeQ(
@@ -198,7 +195,7 @@ public class QualityScoreService : IQualityScoreService
         {
             QualityStatus.PASS => "Success",
             QualityStatus.WARN => "Warning",
-            QualityStatus.FAIL => "Failed",
+            QualityStatus.FAIL => "Block",
             _ => "N/A"
         };
         var build = status switch

@@ -199,18 +199,27 @@ public class EvaluateProjectUseCase
         }
 
         SecIn? measuredSec = null;
+        var zapRan = false;
         if (req.Metrics is null && req.IncludeSecurityScan)
         {
             var target = ScanTarget(baseUrl, endpoints);
             HostGuard.EnsureAllowed(target, _opt);
-            var scan = await _scanner.RunScanAsync(project.Id.ToString(), target, ct);
-            measuredSec = new SecIn(
-                scan.HighRiskCount, scan.MediumRiskCount, scan.LowRiskCount, scan.InformationalCount,
-                false, false, false);
-            foreach (var ep in endpoints)
-                await _scans.AddAsync(CopyScan(scan, ep.Id), ct);
-            await _uow.SaveChangesAsync(ct);
-            warnings.Add($"sec: ZAP {scan.ZapVersion}: high {scan.HighRiskCount}, medium {scan.MediumRiskCount}, low {scan.LowRiskCount}, info {scan.InformationalCount}");
+            try
+            {
+                var scan = await _scanner.RunScanAsync(project.Id.ToString(), target, ct);
+                zapRan = true;
+                measuredSec = new SecIn(
+                    scan.HighRiskCount, scan.MediumRiskCount, scan.LowRiskCount, scan.InformationalCount,
+                    false, false, false);
+                foreach (var ep in endpoints)
+                    await _scans.AddAsync(CopyScan(scan, ep.Id), ct);
+                await _uow.SaveChangesAsync(ct);
+                warnings.Add($"sec: ZAP {scan.ZapVersion}: high {scan.HighRiskCount}, medium {scan.MediumRiskCount}, low {scan.LowRiskCount}, info {scan.InformationalCount}");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                warnings.Add("ZAP: " + ex.Message);
+            }
         }
         else if (req.Metrics is null)
             warnings.Add("sec: ZAP не вызывался в этом прогоне — штрафы 0");
@@ -229,6 +238,7 @@ public class EvaluateProjectUseCase
 
         QualityResultDto? last = null;
         var assessed = new List<ApiEndpoint>();
+        var k6Down = false;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(15, _opt.MaxRunSeconds)));
 
@@ -236,6 +246,11 @@ public class EvaluateProjectUseCase
         {
             foreach (var ep in endpoints)
             {
+                if (timeout.IsCancellationRequested)
+                {
+                    warnings.Add("замер k6 остановлен по лимиту времени, посчитаны уже опрошенные эндпоинты");
+                    break;
+                }
                 AssessmentOptionsRequest opt;
                 if (req.Metrics is not null)
                 {
@@ -243,24 +258,34 @@ public class EvaluateProjectUseCase
                 }
                 else
                 {
-                    var perf = await _k6.MeasureAsync(
-                        ep.Method, ep.Url, Authorization(creds),
-                        _opt.LatencySamples, _opt.DefaultRequests, _opt.DefaultConcurrency, timeout.Token);
-                    var (sample, availability, runReliability) = await RepeatAsync(ep, creds, activeGate.SlaP95Ms, timeout.Token);
-                    var bogus = await _probe.ProbeAsync("GET", ep.Url.TrimEnd('/') + "/__apiqa_missing", creds.User, creds.Password, timeout.Token, creds.Bearer);
+                    K6Perf perf;
+                    try
+                    {
+                        perf = await _k6.MeasureAsync(
+                            ep.Method, ep.Url, Authorization(creds),
+                            _opt.LatencySamples, _opt.DefaultRequests, _opt.DefaultConcurrency, ct);
+                    }
+                    catch (DomainException ex) when (ex.Message.Contains("k6", StringComparison.OrdinalIgnoreCase))
+                    {
+                        k6Down = true;
+                        warnings.Add("k6: " + ex.Message);
+                        break;
+                    }
+                    var (sample, availability, runReliability) = await RepeatAsync(ep, creds, ct);
+                    var bogus = await _probe.ProbeAsync("GET", ep.Url.TrimEnd('/') + "/__apiqa_missing", creds.User, creds.Password, ct, creds.Bearer);
                     var negotiation = await _probe.ProbeAsync(
-                        ep.Method, ep.Url, creds.User, creds.Password, timeout.Token, creds.Bearer,
+                        ep.Method, ep.Url, creds.User, creds.Password, ct, creds.Bearer,
                         new Dictionary<string, string> { ["Accept"] = "application/x-unsupported" });
-                    var secFlags = await SecurityFlags(ep, spec, sample, project.AllowHttp, timeout.Token);
+                    var secFlags = await SecurityFlags(ep, spec, sample, project.AllowHttp, ct);
                     if (secFlags.Auth is null) notMeasured.Add("sec.authEnforcement");
                     if (secFlags.Leak is null) notMeasured.Add("sec.sensitiveData");
                     opt = BuildFromProbe(
                         new LatencyReading(perf.P50Ms, perf.P95Ms, perf.TtfbMs, sample), bogus, negotiation,
-                        availability, runReliability, Blend(perf.P99Ms, prom.P99Ms), Blend(perf.ErrorRate, prom.ErrorRate),
+                        availability, runReliability, perf.P99Ms, Blend(perf.ErrorRate, prom.ErrorRate),
                         perf.Stages, ScaleOf(perf.Stages, activeGate.SlaP95Ms), spec, warnings, notMeasured,
                         cpu, mem, measuredSec, secFlags, perf.Rps, sourceTools, perf.Func, installability, project.AllowHttp);
                 }
-                last = await _assess.ExecuteAsync(ep.Id, opt, timeout.Token);
+                last = await _assess.ExecuteAsync(ep.Id, opt, ct);
                 assessed.Add(ep);
             }
         }
@@ -274,30 +299,37 @@ public class EvaluateProjectUseCase
         var scores = new List<double>();
         double sec = 100;
         double sumPerf = 0, sumRel = 0, sumScal = 0, sumFunc = 0, sumSec = 0, sumComp = 0, sumDoc = 0, sumPort = 0;
+        var nPerf = 0; var nRel = 0; var nScal = 0; var nFunc = 0; var nSec = 0; var nComp = 0; var nDoc = 0; var nPort = 0;
         foreach (var ep in assessed)
         {
             var latest = await _results.GetLatestAsync(ep.Id, ct);
             if (latest is null) continue;
             scores.Add((double)latest.OverallScore);
-            sec = Math.Min(sec, (double)latest.SecurityScore);
-            sumPerf += (double)latest.PerformanceScore;
-            sumRel += (double)latest.ReliabilityScore;
-            sumScal += (double)latest.ScalabilityScore;
-            sumFunc += (double)latest.FunctionalityScore;
-            sumSec += (double)latest.SecurityScore;
-            sumComp += (double)latest.CompatibilityScore;
-            sumDoc += (double)latest.DocumentationScore;
-            sumPort += (double)latest.PortabilityScore;
+            if (WasMeasured(latest.Metrics, "security"))
+                sec = Math.Min(sec, (double)latest.SecurityScore);
+            Take(latest, "performance", (double)latest.PerformanceScore, ref sumPerf, ref nPerf);
+            Take(latest, "reliability", (double)latest.ReliabilityScore, ref sumRel, ref nRel);
+            Take(latest, "scalability", (double)latest.ScalabilityScore, ref sumScal, ref nScal);
+            Take(latest, "functionality", (double)latest.FunctionalityScore, ref sumFunc, ref nFunc);
+            Take(latest, "security", (double)latest.SecurityScore, ref sumSec, ref nSec);
+            Take(latest, "compatibility", (double)latest.CompatibilityScore, ref sumComp, ref nComp);
+            Take(latest, "documentation", (double)latest.DocumentationScore, ref sumDoc, ref nDoc);
+            Take(latest, "portability", (double)latest.PortabilityScore, ref sumPort, ref nPort);
         }
 
         var overall = scores.Count == 0 ? 0 : Math.Round(scores.Average(), 2);
-        var n = scores.Count;
-        SubScores? averaged = n == 0 ? null : new SubScores(
-            Math.Round(sumPerf / n, 2), Math.Round(sumRel / n, 2), Math.Round(sumScal / n, 2), Math.Round(sumFunc / n, 2),
-            Math.Round(sumSec / n, 2), Math.Round(sumComp / n, 2), Math.Round(sumDoc / n, 2), Math.Round(sumPort / n, 2));
+        SubScores? averaged = scores.Count == 0 ? null : new SubScores(
+            Mean(sumPerf, nPerf), Mean(sumRel, nRel), Mean(sumScal, nScal), Mean(sumFunc, nFunc),
+            Mean(sumSec, nSec), Mean(sumComp, nComp), Mean(sumDoc, nDoc), Mean(sumPort, nPort));
         var gate = EvaluateGate(overall, sec, activeGate, req.FailOnWarn);
         if (gate.Status == QualityStatus.PASS && notMeasured.Any(item => item.StartsWith("group.")))
             gate = new GateDecision(QualityStatus.WARN, "Warning", false, req.FailOnWarn ? "FAILURE" : "UNSTABLE", "not_measured", gate.PassThreshold, gate.WarnThreshold);
+        var toolsDown = ToolsThatDidNotStart(warnings, sourceTools, !string.IsNullOrWhiteSpace(sourcePath), req.IncludeSecurityScan && req.Metrics is null, zapRan, k6Down);
+        if (toolsDown.Count > 0)
+        {
+            warnings.Add("инструмент не запустился: " + string.Join(", ", toolsDown));
+            gate = new GateDecision(gate.Status, "incompleted", false, gate.BuildResult, "tool_not_started", gate.PassThreshold, gate.WarnThreshold);
+        }
         return new EvaluateProjectResult(
             project.Id, overall, recommended, gate.Verdict, gate.Passed,
             assessed.Count, scores.Count, averaged, warnings.Distinct().ToList(),
@@ -383,6 +415,39 @@ public class EvaluateProjectUseCase
         }
         throw last ?? new ValidationException("укажите openApiUrl или baseUrl");
     }
+
+    private static List<string> ToolsThatDidNotStart(
+        List<string> warnings, SourceToolsResult? source, bool sourceExpected, bool zapExpected, bool zapRan, bool k6Down)
+    {
+        var down = new List<string>();
+        if (k6Down) down.Add("k6");
+        if (sourceExpected && source is null) down.Add("source-tools");
+        if (source is not null && !source.SpectralRan) down.Add("Spectral");
+        if (SemgrepDidNotStart(warnings, source)) down.Add("Semgrep");
+        if (zapExpected && !zapRan) down.Add("ZAP");
+        if (warnings.Any(w => w.StartsWith("SSH:", StringComparison.Ordinal))) down.Add("SSH");
+        return down;
+    }
+
+    private static bool SemgrepDidNotStart(List<string> warnings, SourceToolsResult? source)
+    {
+        if (source is not null && !source.SemgrepRan) return true;
+        return warnings.Any(w =>
+            w.StartsWith("semgrep:", StringComparison.OrdinalIgnoreCase)
+            && !w.Contains("секреты посчитаны по исходникам", StringComparison.Ordinal));
+    }
+
+    private static void Take(QualityResult latest, string group, double value, ref double sum, ref int count)
+    {
+        if (!WasMeasured(latest.Metrics, group)) return;
+        sum += value;
+        count++;
+    }
+
+    private static bool WasMeasured(string? metrics, string group) =>
+        metrics is null || !metrics.Contains(group + ": не измерено", StringComparison.Ordinal);
+
+    private static double Mean(double sum, int count) => count == 0 ? 0 : Math.Round(sum / count, 2);
 
     private static (string? ExplicitSpec, string? ApiRoot) ClassifySpecInputs(string? openApiUrl, string? baseUrl)
     {
@@ -487,21 +552,19 @@ public class EvaluateProjectUseCase
     };
 
     private async Task<(ProbeSample Sample, double Availability, double RunReliability)> RepeatAsync(
-        ApiEndpoint ep, (string? User, string? Password, string? Bearer) creds, int slaMs, CancellationToken ct)
+        ApiEndpoint ep, (string? User, string? Password, string? Bearer) creds, CancellationToken ct)
     {
         ProbeSample? sample = null;
         var success = 0;
-        var withinSla = 0;
         for (var i = 0; i < 10; i++)
         {
             var probe = await _probe.ProbeAsync(ep.Method, ep.Url, creds.User, creds.Password, ct, creds.Bearer, captureBody: i == 0);
             sample ??= probe;
-            if (!probe.Success) continue;
-            success++;
-            if (probe.DurationMs <= slaMs) withinSla++;
+            if (probe.Success) success++;
         }
         sample ??= new ProbeSample(0, 0, false, null, "нет ответа");
-        return (sample, success / 10.0, withinSla / 10.0);
+        var rate = success / 10.0;
+        return (sample, rate, rate);
     }
 
     private async Task<(bool? Auth, bool? AuthDeclared, bool? Tls, bool? Leak)> SecurityFlags(
@@ -561,17 +624,28 @@ public class EvaluateProjectUseCase
     private static (double? Scale, double? Degradation, int? Saturation) ScaleOf(K6Stages? stages, int slaMs)
     {
         if (stages is null) return (null, null, null);
-        var scale = stages.Low.Rps > 0 && stages.Low.Vus > 0 && stages.High.Vus > 0
-            ? Math.Clamp((stages.High.Rps / stages.Low.Rps) / (stages.High.Vus / (double)stages.Low.Vus), 0, 1)
-            : (double?)null;
-        var degradation = stages.Low.P95Ms > 0
-            ? Math.Clamp((stages.High.P95Ms - stages.Low.P95Ms) / stages.Low.P95Ms, 0, 1)
-            : (double?)null;
+        var low = stages.Low;
+        var high = FirstMeasured(stages.High, stages.Mid);
+        double? scale = null;
+        double? degradation = null;
+        if (StageMeasured(low) && high is not null)
+        {
+            var vuRatio = high.Vus / (double)low.Vus;
+            var linear = low.Rps > 0 && vuRatio > 0 ? (high.Rps / low.Rps) / vuRatio : 0;
+            var ceiling = low.P95Ms > 0 ? 1000.0 / low.P95Ms : 0;
+            var latencyBound = ceiling > 0 && low.Rps >= ceiling * 0.7;
+            var lowEfficiency = Efficiency(low);
+            var highEfficiency = Efficiency(high);
+            scale = Math.Clamp(latencyBound && lowEfficiency > 0 ? highEfficiency / lowEfficiency : linear, 0, 1);
+            var baseline = Math.Max(low.P95Ms, slaMs);
+            degradation = baseline > 0 ? Math.Clamp((high.P95Ms - low.P95Ms) / baseline, 0, 1) : null;
+        }
         int? saturation = null;
         var steps = new[] { stages.Low, stages.Mid, stages.High };
         double? previous = null;
         for (var i = 0; i < steps.Length; i++)
         {
+            if (!StageMeasured(steps[i])) continue;
             var gain = steps[i].Vus <= 0 ? 0 : steps[i].Rps / steps[i].Vus;
             if (steps[i].P95Ms > slaMs || (previous is not null && gain < previous.Value * 0.5))
             {
@@ -581,6 +655,28 @@ public class EvaluateProjectUseCase
             previous = gain;
         }
         return (scale, degradation, saturation);
+    }
+
+    private static K6Stage? FirstMeasured(params K6Stage[] stages)
+    {
+        foreach (var stage in stages)
+        {
+            if (StageMeasured(stage)) return stage;
+        }
+        return null;
+    }
+
+    private static bool StageMeasured(K6Stage stage)
+    {
+        if (stage.Vus <= 0 || stage.Rps <= 0 || stage.P95Ms <= 0) return false;
+        var ceiling = stage.Vus * 1000.0 / stage.P95Ms;
+        return stage.Rps >= ceiling * 0.2;
+    }
+
+    private static double Efficiency(K6Stage stage)
+    {
+        if (stage.Vus <= 0 || stage.P95Ms <= 0) return 0;
+        return Math.Min(1, stage.Rps * stage.P95Ms / (stage.Vus * 1000.0));
     }
 
     private static AssessmentOptionsRequest BuildFromProbe(

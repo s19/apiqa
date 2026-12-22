@@ -29,8 +29,17 @@ export function gateTone(gate) {
   const g = String(gate || '').toLowerCase();
   if (g === 'pass' || g === 'success') return { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', label: 'PASS', tone: 'pass' };
   if (g === 'warn' || g === 'warning' || g === 'warm') return { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', label: 'WARN', tone: 'warn' };
+  if (g === 'incompleted' || g === 'incomplete') return { bg: 'bg-slate-50', text: 'text-slate-600', border: 'border-slate-300', label: 'incompleted', tone: 'na' };
   if (g === 'fail' || g === 'failed' || g === 'block') return { bg: 'bg-red-50', text: 'text-red-700', border: 'border-red-200', label: 'BLOCK', tone: 'fail' };
   return { bg: 'bg-slate-50', text: 'text-slate-500', border: 'border-slate-200', label: gate || 'N/A', tone: 'na' };
+}
+
+export function verdictText(value) {
+  const raw = String(value ?? '').trim().toLowerCase();
+  if (raw === 'pass' || raw === 'success') return 'PASS';
+  if (raw === 'warn' || raw === 'warning' || raw === 'warm') return 'WARN';
+  if (raw === 'fail' || raw === 'failed' || raw === 'block') return 'BLOCK';
+  return String(value ?? '').trim();
 }
 
 export function fmt(n, digits = 1) {

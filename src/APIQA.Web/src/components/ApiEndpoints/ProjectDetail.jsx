@@ -4,6 +4,7 @@ import { NotificationManager } from 'react-notifications';
 import { useSelector } from 'react-redux';
 import { endpointsApi, projectsApi } from '../../services/apiClient';
 import { useLocale } from '../../i18n/LocaleContext';
+import { verdictText } from '../../lib/quality';
 import PageHeader from '../shell/PageHeader';
 import MenuSelect from '../shell/MenuSelect';
 
@@ -159,16 +160,19 @@ export default function ProjectDetail() {
         const { data } = await projectsApi.getRun(run.runId);
         if (stop) return;
         setRun(data);
-        if (data.status !== 'completed' && data.status !== 'failed' && data.status !== 'cancelled') return;
+        if (data.status !== 'completed' && data.status !== 'incompleted' && data.status !== 'failed' && data.status !== 'cancelled') return;
         if (alertedRun.current !== data.runId) {
           alertedRun.current = data.runId;
           const ok = data.status === 'completed';
           const text = data.status === 'cancelled'
             ? t('projects.stopped')
-            : ok
-              ? t('projects.runFinishedNamed', { name: project?.name || '' })
-              : splitStoredError(data.error).message || data.status;
+            : data.status === 'incompleted'
+              ? 'incompleted'
+              : ok
+                ? t('projects.runFinishedNamed', { name: project?.name || '' })
+                : splitStoredError(data.error).message || data.status;
           if (data.status === 'failed') NotificationManager.error(text, t('error'));
+          else if (data.status === 'incompleted') NotificationManager.warning(text, t('projects.lastRun'));
           else NotificationManager.success(text, t('success'));
         }
         await reload();
@@ -498,7 +502,7 @@ export default function ProjectDetail() {
       {run && (
         <section className="card p-4 space-y-2 text-sm">
           <h2 className="font-semibold text-navy-900">{t('projects.lastRun')}</h2>
-          <p>{run.status === 'cancelled' ? t('projects.stopped') : (run.verdict || run.status)} · {run.score ?? '—'} / {run.threshold} ({run.thresholdSource})</p>
+          <p>{run.status === 'cancelled' ? t('projects.stopped') : (verdictText(run.verdict || run.status) || run.status)} · {run.score ?? '—'} / {run.threshold} ({run.thresholdSource})</p>
           {run.status === 'running' || run.status === 'queued' ? <p>{t('projects.progress')}: {run.progress}%</p> : null}
           {Array.isArray(run.notMeasured) && run.notMeasured.length > 0 && (
             <p className="text-slate-500">{t('projects.notMeasured')}: {run.notMeasured.join(', ')}</p>

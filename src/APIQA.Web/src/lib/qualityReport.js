@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { projectsApi } from '../services/apiClient';
-import { fmt, formatDateTime, withProjectWeights } from './quality';
+import { fmt, formatDateTime, verdictText, withProjectWeights } from './quality';
 import { asPct, num } from './criterion';
 
 const TTFB_MS = 500;
@@ -161,9 +161,9 @@ function buildMetrics(snapshot, gate, t) {
   const portMissing = [port.adaptability, port.installability, port.replaceability].every((value) => value == null);
   const secretCount = num(sec.hardcodedSecretsCount ?? port.hardcodedSecretsCount);
   const secretTotal = num(sec.totalChecks ?? port.totalChecks);
-  const secretRatio = secretCount == null && secretTotal == null
+  const secretPenalty = secretCount == null && secretTotal == null
     ? null
-    : (secretTotal > 0 ? clamp01((secretCount || 0) / secretTotal) : ((secretCount || 0) > 0 ? 1 : 0));
+    : ((secretCount || 0) > 0 ? 20 : 0);
   const shown = (rowParent, missing) => missing ? { ...rowParent, score: none, contribution: none } : rowParent;
 
   const blocks = [
@@ -177,7 +177,7 @@ function buildMetrics(snapshot, gate, t) {
     ]),
     metricBlock('reliability', relParent.title, shown(relParent, relMissing).score, relParent.weight, shown(relParent, relMissing).contribution, relParent.threshold, [
       row('availability', avail, textOf(avail, 1, '%'), '≥ 99.5%', '25%', part('reliability', 0.25, avail == null ? null : clamp01(avail / 100)), false),
-      row('R', runRel, textOf(runRel, 1, '%'), `S/10, ≤ ${slaP95} ${t('card.ms')}`, '20%', part('reliability', 0.2, runRel == null ? null : clamp01(runRel / 100)), false),
+      row('R', runRel, textOf(runRel, 1, '%'), 'S/10', '20%', part('reliability', 0.2, runRel == null ? null : clamp01(runRel / 100)), false),
       row('errorRate', relErr, textOf(relErr, 2, '%'), t('card.lowerBetter'), '15%', part('reliability', 0.15, relErr == null ? null : 1 - clamp01(relErr / 100)), true),
       row('faultTolerance', fault, textOf(fault, 1, '%'), t('card.client4xx'), '20%', part('reliability', 0.2, fault == null ? null : clamp01(fault / 100)), false),
       row('dataIntegrity', integ, textOf(integ, 1, '%'), t('card.nearHundred'), '20%', part('reliability', 0.2, integ == null ? null : clamp01(integ / 100)), false),
@@ -205,7 +205,7 @@ function buildMetrics(snapshot, gate, t) {
       row('authEnforcement', sec.authEnforcementFailed == null ? null : (sec.authEnforcementFailed ? 1 : 0), sec.authEnforcementFailed == null ? none : (sec.authDeclared === false ? t('card.authOpen') : sec.authEnforcementFailed ? t('card.authFail') : t('card.authOk')), t('card.authOk'), '−25', sec.authEnforcementFailed == null ? none : sec.authEnforcementFailed ? fmt(-25 * weightOf('security'), 1) : '0', true),
       row('tls', testServer ? 0 : (sec.tlsDisabled == null ? null : (sec.tlsDisabled ? 1 : 0)), testServer ? t('report.testServer') : (sec.tlsDisabled == null ? none : (sec.tlsDisabled ? t('card.tlsOff') : t('card.tlsOn'))), t('card.tlsOn'), '−30', testServer ? '0' : (sec.tlsDisabled == null ? none : sec.tlsDisabled ? fmt(-30 * weightOf('security'), 1) : '0'), true),
       row('sensitiveData', sec.sensitiveDataExposed == null ? null : (sec.sensitiveDataExposed ? 1 : 0), sec.sensitiveDataExposed == null ? none : (sec.sensitiveDataExposed ? t('card.dataLeak') : t('card.dataOk')), t('card.dataOk'), '−20', sec.sensitiveDataExposed == null ? none : sec.sensitiveDataExposed ? fmt(-20 * weightOf('security'), 1) : '0', true),
-      row('hardcodedSecretsCount', secretCount, textOf(secretCount, 0, ''), '0', '−20', secretRatio == null ? none : fmt(-20 * secretRatio * weightOf('security'), 1), true)
+      row('hardcodedSecretsCount', secretCount, textOf(secretCount, 0, ''), '0', '−20', secretPenalty == null ? none : fmt(-secretPenalty * weightOf('security'), 1), true)
     ]),
     metricBlock('compatibility', parent('compatibility').title, parent('compatibility').score, parent('compatibility').weight, parent('compatibility').contribution, parent('compatibility').threshold, [
       row('interoperability', asPct(comp.interoperability), textOf(asPct(comp.interoperability), 1, '%'), 'Accept / Content-Type', '30%', part('compatibility', 0.3, clamp01(comp.interoperability)), false),
@@ -269,7 +269,7 @@ function projectFacts(ctx, t, locale, run) {
     : project.environment === 'external'
       ? t('projects.envExternal')
       : (project.environment || '—');
-  const q = num(ctx.summary?.scoredEndpoints ? ctx.summary.averageScore : latest.overallScore);
+  const q = num(run?.score ?? (ctx.summary?.scoredEndpoints ? ctx.summary.averageScore : latest.overallScore));
   const threshold = num(ctx.summary?.recommendedScore) ?? num(gate.passThreshold) ?? 85;
   const startedAt = run?.createdAt || latest.measuredAt;
   const finishedAt = run?.finishedAt;
@@ -293,7 +293,7 @@ function projectFacts(ctx, t, locale, run) {
     [t('report.score'), q == null ? '—' : fmt(q, 1)],
     [t('report.threshold'), `${fmt(threshold, 0)} · ${gateLine(gate, t)}`],
     [t('report.sla'), `p95 ≤ ${gate.slaP95Ms ?? 500} ${t('card.ms')}, p50 ≤ ${gate.slaP50Ms ?? 200} ${t('card.ms')}, RPS ≥ ${gate.targetRps ?? 100}`],
-    [t('report.verdict'), ctx.summary?.verdict || latest.status || '—']
+    [t('report.verdict'), verdictText(ctx.summary?.verdict || latest.status) || '—']
   ];
 }
 
@@ -362,8 +362,8 @@ export async function downloadQualityReport(ctx, t, locale) {
   doc.setTextColor(20);
 
   const wasBlocks = previous ? buildMetrics(previous, ctx.gate, t) : null;
-  const current = ctx.summary?.scoredEndpoints && ctx.summary.averageScores
-    ? { ...ctx.latest, scores: ctx.summary.averageScores, overallScore: ctx.summary.averageScore }
+  const current = run?.subScores
+    ? { ...ctx.latest, scores: run.subScores, overallScore: run.score ?? ctx.latest?.overallScore }
     : ctx.latest;
   const group = (text) => ({ content: text, styles: { fillColor: [22, 63, 115], textColor: 255, fontStyle: 'bold' } });
   const body = [];
@@ -452,7 +452,7 @@ export async function downloadRunReport(run, project, gate, t, locale) {
     [t('report.tester'), author],
     [t('report.score'), run.score == null ? '—' : fmt(run.score, 1)],
     [t('report.threshold'), run.threshold == null ? '—' : fmt(run.threshold, 0)],
-    [t('report.verdict'), run.verdict || run.status || '—']
+    [t('report.verdict'), verdictText(run.verdict || run.status) || '—']
   ];
   const paired = [];
   for (let i = 0; i < facts.length; i += 2) {

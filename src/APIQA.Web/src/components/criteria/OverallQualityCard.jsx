@@ -4,10 +4,58 @@ import {
 } from 'recharts';
 import { fmt, gateTone, withProjectWeights } from '../../lib/quality';
 import { contribution, deltas, gateReason, num, PASS, WARN } from '../../lib/criterion';
+import { useEffect, useState } from 'react';
+import { projectsApi } from '../../services/apiClient';
 import { useLocale } from '../../i18n/LocaleContext';
+
+function weekStart(value) {
+  const date = new Date(value);
+  const day = date.getDay();
+  const shift = day === 0 ? -6 : 1 - day;
+  const monday = new Date(date);
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(date.getDate() + shift);
+  return monday;
+}
+
+function reportTrend(runs, locale) {
+  return runs
+    .filter((run) => run.status === 'completed' && num(run.score) != null)
+    .map((run) => {
+      const at = new Date(run.finishedAt || run.createdAt);
+      return {
+        ts: at.getTime(),
+        q: num(run.score),
+        date: at.toLocaleDateString(locale)
+      };
+    })
+    .filter((row) => Number.isFinite(row.ts))
+    .sort((a, b) => a.ts - b.ts);
+}
+
+function weekTicks(points) {
+  if (!points.length) return [];
+  const ticks = [];
+  const end = points[points.length - 1].ts;
+  for (let ts = weekStart(points[0].ts).getTime(); ts <= end; ts += 7 * 24 * 60 * 60 * 1000)
+    ticks.push(ts);
+  return ticks;
+}
 
 export default function OverallQualityCard({ ctx, afterContribution = null }) {
   const { t, locale } = useLocale();
+  const [runs, setRuns] = useState([]);
+  useEffect(() => {
+    if (!ctx.projectId) {
+      setRuns([]);
+      return undefined;
+    }
+    let cancelled = false;
+    projectsApi.listRuns(ctx.projectId, 500)
+      .then(({ data }) => { if (!cancelled) setRuns(Array.isArray(data) ? data : []); })
+      .catch(() => { if (!cancelled) setRuns([]); });
+    return () => { cancelled = true; };
+  }, [ctx.projectId, ctx.updatedAt]);
   const latest = ctx.latest;
   const averaged = ctx.summary?.scoredEndpoints ? ctx.summary.averageScores : null;
   const scores = averaged || latest?.scores;
@@ -30,10 +78,8 @@ export default function OverallQualityCard({ ctx, afterContribution = null }) {
     v: contribution(c.weight, scores[c.key]),
     fill: c.color
   })) : [];
-  const trend = (ctx.history || []).map((h) => ({
-    t: new Date(h.measuredAt).toLocaleDateString(locale),
-    q: num(h.overallScore)
-  })).filter((r) => r.q != null);
+  const trend = reportTrend(runs, locale);
+  const ticks = weekTicks(trend);
   const prev = ctx.history?.length > 1 ? ctx.history[ctx.history.length - 2] : null;
   const changed = deltas(latest, prev);
   const ring = q == null ? 0 : Math.max(0, Math.min(100, q));
@@ -82,11 +128,19 @@ export default function OverallQualityCard({ ctx, afterContribution = null }) {
           <div className="h-56">
             {trend.length ? (
               <ResponsiveContainer>
-                <LineChart data={trend}>
+                <LineChart data={trend} margin={{ top: 8, right: 12, left: 8, bottom: 18 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                  <XAxis dataKey="t" tick={{ fontSize: 11 }} />
-                  <YAxis domain={[0, 100]} />
-                  <Tooltip />
+                  <XAxis
+                    dataKey="ts"
+                    type="number"
+                    domain={[ticks[0] ?? 'dataMin', 'dataMax']}
+                    ticks={ticks}
+                    tick={{ fontSize: 11 }}
+                    tickFormatter={(ts) => new Date(ts).toLocaleDateString(locale)}
+                    label={{ value: t('card.week'), position: 'insideBottom', offset: -12, fontSize: 11 }}
+                  />
+                  <YAxis domain={[0, 100]} label={{ value: 'Q', angle: -90, position: 'insideLeft', fontSize: 11 }} />
+                  <Tooltip labelFormatter={(ts) => new Date(ts).toLocaleString(locale)} />
                   <ReferenceLine y={PASS} stroke="#10b981" strokeDasharray="4 4" />
                   <ReferenceLine y={WARN} stroke="#f59e0b" strokeDasharray="4 4" />
                   <Line type="monotone" dataKey="q" name="Q" stroke="#163f73" strokeWidth={2} dot={false} />

@@ -121,8 +121,8 @@ public class ProjectsController : ControllerBase
     }
 
     [HttpGet("/api/projects/{id:guid}/runs")]
-    public async Task<IActionResult> ListRuns(Guid id, CancellationToken ct) =>
-        Ok(await _runs.ListAsync(id, ct));
+    public async Task<IActionResult> ListRuns(Guid id, [FromQuery] int? limit, CancellationToken ct) =>
+        Ok(await _runs.ListAsync(id, ct, limit));
 
     [HttpGet("/api/projects/{id:guid}/response-logs")]
     public async Task<IActionResult> ResponseLogs(Guid id, CancellationToken ct) =>
