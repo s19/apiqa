@@ -58,14 +58,25 @@ Jenkins использует заголовок `X-Api-Key` с ролью `ci` (
 
 ## Формула и Quality Gate
 
-`Q = 0.30·Perf + 0.25·Rel + 0.15·Scal + 0.10·Func + 0.07·Sec + 0.07·Comp + 0.03·Doc + 0.03·Port`
+Q метода — взвешенная сумма восьми групп, Q проекта — среднее Q измеренных методов. Веса задаёт профиль сети:
+
+| Профиль | Func | Rel | Perf | Comp | Scal | Sec | Doc | Port | PASS / WARN |
+|---|---|---|---|---|---|---|---|---|---|
+| Внутренняя сеть | 0.29 | 0.25 | 0.14 | 0.08 | 0.07 | 0.07 | 0.05 | 0.05 | 90 / 85 |
+| Внешняя сеть | 0.17 | 0.24 | 0.12 | 0.05 | 0.09 | 0.25 | 0.04 | 0.04 | 85 / 70 |
 
 Quality Gate (§2.5.3): Q ≥ порога → PASS (равенство — PASS); WarnThreshold ≤ Q < порога → WARN; ниже → FAIL.  
 Sec < WarnThreshold или < 50 → FAIL; Sec < MinSecurityScore понижает PASS до WARN (`security_floor`).  
 WarnThreshold по умолчанию = min(70, PassThreshold − 1). Пороги проекта: `GET/PUT/DELETE /api/projects/{id}/gate-config` (пустое значение PASS в UI снимает свою настройку).  
 `buildResult`: PASS → SUCCESS; WARN → FAILURE при `failOnWarn=true` (иначе UNSTABLE); FAIL → FAILURE.
 
-Backend **не** запускает k6: пайплайн передаёт `metrics` в `POST /api/quality/assess/{endpointId}`. Неполная группа → `400`.
+Пропуски (правило одно для сайта и пайплайна):
+- необязательных данных нет (SSH, Prometheus, MTTR, предыдущая спецификация) → доля не входит в балл;
+- группа целиком не измерена → не выше WARN (`not_measured`);
+- инструмент не включён или не завершился (Spectral, oasdiff, semgrep, source-tools) → его проверка получает 0; для ZAP 0 получает вся группа Security; прогон — INCOMPLETE (`tool_not_started`), `buildResult` = FAILURE при любом Q и при `failOnWarn=false`;
+- k6 не ответил → прогон INCOMPLETE, Q считается по уже измеренным методам.
+
+Проверку с сайта и `POST /api/pipeline/assess` выполняет сервер: он вызывает контейнер k6. В `POST /api/quality/assess/{endpointId}` метрики передаёт пайплайн, неполная группа → `400`.
 
 ## Маршруты (ТЗ §6)
 
@@ -93,5 +104,5 @@ Backend **не** запускает k6: пайплайн передаёт `metri
 ## Примечания к ТЗ
 
 - Стек ТЗ §12 указывает ASP.NET Core 6.0 LTS; реализация на **.NET 10**.
-- k6 выполняется в Jenkins, а не внутри API-процесса.
+- k6 выполняется в отдельном контейнере или в Jenkins, а не внутри API-процесса.
 - Идентификаторы — UUID (§7), а не SERIAL из прототипа.

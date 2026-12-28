@@ -176,8 +176,6 @@ public class EvaluateProjectUseCase
                 var gitlabUser = remoteIsGit ? project.GitlabUsername : null;
                 sourceTools = await _sources.AnalyzeAsync(sourcePath, openApi, gitlabUser, gitlabPassword, ct, remoteIsGit ? localSource : null);
                 warnings.AddRange(sourceTools.Warnings);
-                if (!sourceTools.SemgrepRan)
-                    notMeasured.Add("sec.secrets");
                 if (!sourceTools.ConfigChecked)
                     notMeasured.Add("port.replaceability");
                 if (!sourceTools.InstallabilityChecked)
@@ -189,7 +187,8 @@ public class EvaluateProjectUseCase
                 sourceTools = null;
             }
         }
-        if (req.Metrics is null && sourceTools is null)
+        var sourceExpected = req.Metrics is null && !string.IsNullOrWhiteSpace(sourcePath);
+        if (req.Metrics is null && sourceTools is null && !sourceExpected)
         {
             notMeasured.Add("doc.changelogPresence");
             notMeasured.Add("doc.readmePresence");
@@ -224,9 +223,8 @@ public class EvaluateProjectUseCase
         else if (req.Metrics is null)
             warnings.Add("sec: ZAP не вызывался в этом прогоне — штрафы 0");
 
-        double? installability = req.Metrics is null && sourceTools is { InstallabilityChecked: true }
-            ? sourceTools.Installability
-            : null;
+        var evidence = SourceEvidence.From(sourceTools, sourceExpected);
+        var zapFailed = req.Metrics is null && req.IncludeSecurityScan && !zapRan;
 
         (double? P99Ms, double? ErrorRate) prom = (null, null);
         if (req.Metrics is null)
@@ -283,7 +281,7 @@ public class EvaluateProjectUseCase
                         new LatencyReading(perf.P50Ms, perf.P95Ms, perf.TtfbMs, sample), bogus, negotiation,
                         availability, runReliability, perf.P99Ms, Blend(perf.ErrorRate, prom.ErrorRate),
                         perf.Stages, ScaleOf(perf.Stages, activeGate.SlaP95Ms), spec, warnings, notMeasured,
-                        cpu, mem, measuredSec, secFlags, perf.Rps, sourceTools, perf.Func, installability, project.AllowHttp);
+                        cpu, mem, measuredSec, secFlags, perf.Rps, sourceTools, evidence, zapFailed, perf.Func, project.AllowHttp);
                 }
                 last = await _assess.ExecuteAsync(ep.Id, opt, ct);
                 assessed.Add(ep);
@@ -324,11 +322,11 @@ public class EvaluateProjectUseCase
         var gate = EvaluateGate(overall, sec, activeGate, req.FailOnWarn);
         if (gate.Status == QualityStatus.PASS && notMeasured.Any(item => item.StartsWith("group.")))
             gate = new GateDecision(QualityStatus.WARN, "Warning", false, req.FailOnWarn ? "FAILURE" : "UNSTABLE", "not_measured", gate.PassThreshold, gate.WarnThreshold);
-        var toolsDown = ToolsThatDidNotStart(warnings, sourceTools, !string.IsNullOrWhiteSpace(sourcePath), req.IncludeSecurityScan && req.Metrics is null, zapRan, k6Down);
+        var toolsDown = ToolsThatDidNotStart(warnings, sourceTools, sourceExpected, req.IncludeSecurityScan && req.Metrics is null, zapRan, k6Down);
         if (toolsDown.Count > 0)
         {
             warnings.Add("инструмент не запустился: " + string.Join(", ", toolsDown));
-            gate = new GateDecision(gate.Status, "incompleted", false, gate.BuildResult, "tool_not_started", gate.PassThreshold, gate.WarnThreshold);
+            gate = Incomplete(gate);
         }
         return new EvaluateProjectResult(
             project.Id, overall, recommended, gate.Verdict, gate.Passed,
@@ -423,6 +421,7 @@ public class EvaluateProjectUseCase
         if (k6Down) down.Add("k6");
         if (sourceExpected && source is null) down.Add("source-tools");
         if (source is not null && !source.SpectralRan) down.Add("Spectral");
+        if (source is { OasdiffFailed: true }) down.Add("oasdiff");
         if (SemgrepDidNotStart(warnings, source)) down.Add("Semgrep");
         if (zapExpected && !zapRan) down.Add("ZAP");
         if (warnings.Any(w => w.StartsWith("SSH:", StringComparison.Ordinal))) down.Add("SSH");
@@ -685,7 +684,7 @@ public class EvaluateProjectUseCase
         K6Stages? stages, (double? Scale, double? Degradation, int? Saturation) scale,
         DiscoveredSpec? spec, List<string> warnings, List<string> notMeasured,
         double? cpu, double? mem, SecIn? sec, (bool? Auth, bool? AuthDeclared, bool? Tls, bool? Leak) flags,
-        double rps, SourceToolsResult? source, K6Func? func, double? installability, bool testServer)
+        double rps, SourceToolsResult? source, SourceEvidence evidence, bool zapFailed, K6Func? func, bool testServer)
     {
         var sample = latency.Sample;
         var ok = sample.Success ? 1.0 : 0.0;
@@ -705,16 +704,15 @@ public class EvaluateProjectUseCase
         if (source is null)
             warnings.Add("port: репозиторий целевого API недоступен, внешняя конфигурация и секреты не измерены");
         var doc = spec?.Documentation ?? new DocIn(null, null, null, null, null);
-        if (source is not null)
-            doc = doc with { ChangelogPresence = source.Changelog, ReadmePresence = source.Readme };
-        double? compliance = source is { SpectralRan: true } ? source.OpenApiCompliance : null;
-        double? backward = source is { OasdiffRan: true } ? source.BackwardCompatibility : null;
+        if (evidence.Changelog is not null || evidence.Readme is not null)
+            doc = doc with { ChangelogPresence = evidence.Changelog, ReadmePresence = evidence.Readme };
+        var compliance = evidence.OpenApiCompliance;
+        var backward = evidence.BackwardCompatibility;
         if (compliance is null) notMeasured.Add("comp.openApiCompliance");
         if (backward is null) notMeasured.Add("comp.backwardCompatibility");
-        int? secrets = source is { SemgrepRan: true } ? source.SecretCount : null;
-        int? files = source is { SemgrepRan: true } ? source.FilesChecked : null;
-        double? replaceability = source is { ConfigChecked: true } ? source.Replaceability : null;
-        double? adaptability = source is { AdaptabilityChecked: true } ? source.Adaptability : null;
+        var replaceability = evidence.Replaceability;
+        var installability = evidence.Installability;
+        var adaptability = evidence.Adaptability;
         if (adaptability is null) notMeasured.Add("port.adaptability");
         var metrics = new AssessmentMetrics(
             new PerfIn(err, latency.P95Ms, latency.P50Ms, rps, latency.TtfbMs, p99),
@@ -726,7 +724,8 @@ public class EvaluateProjectUseCase
                 func?.ContractConformance ?? json,
                 func?.HttpCompliance ?? httpOk,
                 func?.Idempotency ?? ok),
-            new SecIn(sec?.CountHigh ?? 0, sec?.CountMedium ?? 0, sec?.CountLow ?? 0, sec?.CountInfo ?? 0, flags.Auth, flags.Tls, flags.Leak, secrets, files, flags.AuthDeclared),
+            new SecIn(sec?.CountHigh ?? 0, sec?.CountMedium ?? 0, sec?.CountLow ?? 0, sec?.CountInfo ?? 0, flags.Auth, flags.Tls, flags.Leak, evidence.SecretCount, evidence.FilesChecked, flags.AuthDeclared,
+                evidence.SecretsCheckFailed, zapFailed),
             new CompIn(json, backward, compliance, negotiated),
             doc,
             new PortIn(adaptability, installability, replaceability, null, null));

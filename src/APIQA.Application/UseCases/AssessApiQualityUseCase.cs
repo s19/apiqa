@@ -82,9 +82,11 @@ public class AssessApiQualityUseCase
         var secretFiles = sec?.TotalChecks ?? pt.TotalChecks;
         var secM = hasCounts
             ? new SecMetrics(sec!.CountHigh!.Value, sec.CountMedium!.Value, sec.CountLow!.Value, sec.CountInfo!.Value,
-                             sec.AuthEnforcementFailed, sec.TlsDisabled, sec.SensitiveDataExposed, secretCount, secretFiles, sec.AuthDeclared)
+                             sec.AuthEnforcementFailed, sec.TlsDisabled, sec.SensitiveDataExposed, secretCount, secretFiles, sec.AuthDeclared,
+                             sec.SecretsCheckFailed, sec.ZapFailed)
             : new SecMetrics(scan!.HighRiskCount, scan.MediumRiskCount, scan.LowRiskCount, scan.InformationalCount,
-                             sec?.AuthEnforcementFailed, sec?.TlsDisabled, sec?.SensitiveDataExposed, secretCount, secretFiles, sec?.AuthDeclared);
+                             sec?.AuthEnforcementFailed, sec?.TlsDisabled, sec?.SensitiveDataExposed, secretCount, secretFiles, sec?.AuthDeclared,
+                             sec?.SecretsCheckFailed, sec?.ZapFailed);
 
         var breakdown = _score.Compute(
             BuildPerfMetrics(p.ErrorRate, p.P95Ms, p.P50Ms, p.ActualRps, p.TtfbMs, cfg, p.P99Ms),
@@ -112,7 +114,8 @@ public class AssessApiQualityUseCase
         Put("ttfbMs", p.TtfbMs);
         var secIn = new SecIn(secM.CountHigh, secM.CountMedium, secM.CountLow, secM.CountInfo,
             secM.AuthEnforcementFailed, secM.TlsDisabled, secM.SensitiveDataExposed,
-            secM.HardcodedSecretsCount, secM.TotalChecks, secM.AuthDeclared);
+            secM.HardcodedSecretsCount, secM.TotalChecks, secM.AuthDeclared,
+            secM.SecretsCheckFailed, secM.ZapFailed);
         var portStored = pt with { HardcodedSecretsCount = null, TotalChecks = null };
         var snapshot = new QualityMetricsSnapshot
         {

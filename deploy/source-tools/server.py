@@ -118,6 +118,7 @@ def analyze(source, username, password, open_api_url, local_source=""):
         spec = None
         spectral = None
         diff = None
+        diff_failed = False
         secrets = None
         try:
             spec = find_spec(repo)
@@ -135,6 +136,7 @@ def analyze(source, username, password, open_api_url, local_source=""):
             if spec and diff is None:
                 warnings.append("oasdiff: нет предыдущей версии спецификации")
         except Exception as ex:
+            diff_failed = True
             warnings.append("oasdiff: " + str(ex)[:300])
         try:
             secrets = scan_secrets(repo)
@@ -146,6 +148,7 @@ def analyze(source, username, password, open_api_url, local_source=""):
         return {
             "spectral": spectral,
             "oasdiff": diff,
+            "oasdiffFailed": diff_failed,
             "semgrep": secrets,
             "changelog": 1 if has_changelog(repo) else 0,
             "readme": 1 if has_readme(repo) else 0,
@@ -508,6 +511,7 @@ def has_named_file(root, names):
 
 
 FROM_RE = re.compile(r"(?im)^\s*FROM\s+(?!--)(\S+)")
+STAGE_RE = re.compile(r"(?im)^\s*FROM\s+(?!--)\S+(?:\s+AS\s+(\S+))?")
 IMAGE_RE = re.compile(r"(?im)^\s*image:\s*['\"]?([^'\"\s#]+)")
 
 
@@ -542,9 +546,9 @@ def adaptability(root):
             low = name.lower()
             path = os.path.join(dirpath, name)
             if low == "dockerfile" or low.startswith("dockerfile."):
-                pattern = FROM_RE
+                kind = "docker"
             elif low in ("docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml") or low.startswith("docker-compose."):
-                pattern = IMAGE_RE
+                kind = "compose"
             else:
                 continue
             try:
@@ -554,12 +558,16 @@ def adaptability(root):
                     text = handle.read()
             except OSError:
                 continue
-            refs.extend(match.group(1) for match in pattern.finditer(text))
-    refs = [ref for ref in refs if not is_migrate_image(ref)]
+            if kind == "docker":
+                stages = {match.group(1).lower() for match in STAGE_RE.finditer(text) if match.group(1)}
+                refs.extend((match.group(1), match.group(1).lower() in stages or pin_ok(match.group(1))) for match in FROM_RE.finditer(text))
+            else:
+                refs.extend((match.group(1), pin_ok(match.group(1))) for match in IMAGE_RE.finditer(text))
+    refs = [item for item in refs if not is_migrate_image(item[0])]
     if not refs:
         return None
-    items = [{"name": ref, "ok": pin_ok(ref)} for ref in refs[:24]]
-    score = round(sum(1 for ref in refs if pin_ok(ref)) / len(refs), 4)
+    items = [{"name": ref, "ok": ok} for ref, ok in refs[:24]]
+    score = round(sum(1 for _, ok in refs if ok) / len(refs), 4)
     return {"score": score, "images": items}
 
 

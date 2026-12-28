@@ -161,7 +161,10 @@ function buildMetrics(snapshot, gate, t) {
   const portMissing = [port.adaptability, port.installability, port.replaceability].every((value) => value == null);
   const secretCount = num(sec.hardcodedSecretsCount ?? port.hardcodedSecretsCount);
   const secretTotal = num(sec.totalChecks ?? port.totalChecks);
-  const secretPenalty = secretCount == null && secretTotal == null
+  const toolFailed = t('report.toolFailed');
+  const secretPenalty = sec.secretsCheckFailed
+    ? 20
+    : secretCount == null && secretTotal == null
     ? null
     : ((secretCount || 0) > 0 ? 20 : 0);
   const shown = (rowParent, missing) => missing ? { ...rowParent, score: none, contribution: none } : rowParent;
@@ -198,14 +201,14 @@ function buildMetrics(snapshot, gate, t) {
       row('idempotency', asPct(func.idempotency), textOf(asPct(func.idempotency), 1, '%'), t('card.sameResult'), '10%', part('functional', 0.1, clamp01(func.idempotency)), false)
     ]),
     metricBlock('security', parent('security').title, parent('security').score, parent('security').weight, parent('security').contribution, parent('security').threshold, [
-      row('countHigh', num(sec.countHigh), textOf(num(sec.countHigh), 0, ''), '0', '−30', sec.countHigh == null ? none : fmt(-30 * num(sec.countHigh) * weightOf('security'), 1), true),
-      row('countMedium', num(sec.countMedium), textOf(num(sec.countMedium), 0, ''), '0', '−10', sec.countMedium == null ? none : fmt(-10 * num(sec.countMedium) * weightOf('security'), 1), true),
-      row('countLow', num(sec.countLow), textOf(num(sec.countLow), 0, ''), '0', '−3', sec.countLow == null ? none : fmt(-3 * num(sec.countLow) * weightOf('security'), 1), true),
-      row('countInfo', num(sec.countInfo), textOf(num(sec.countInfo), 0, ''), '0', '−0.5', sec.countInfo == null ? none : fmt(-0.5 * num(sec.countInfo) * weightOf('security'), 1), true),
+      row('countHigh', sec.zapFailed ? null : num(sec.countHigh), sec.zapFailed ? toolFailed : textOf(num(sec.countHigh), 0, ''), '0', '−30', sec.countHigh == null ? none : fmt(-30 * num(sec.countHigh) * weightOf('security'), 1), true),
+      row('countMedium', sec.zapFailed ? null : num(sec.countMedium), sec.zapFailed ? toolFailed : textOf(num(sec.countMedium), 0, ''), '0', '−10', sec.countMedium == null ? none : fmt(-10 * num(sec.countMedium) * weightOf('security'), 1), true),
+      row('countLow', sec.zapFailed ? null : num(sec.countLow), sec.zapFailed ? toolFailed : textOf(num(sec.countLow), 0, ''), '0', '−3', sec.countLow == null ? none : fmt(-3 * num(sec.countLow) * weightOf('security'), 1), true),
+      row('countInfo', sec.zapFailed ? null : num(sec.countInfo), sec.zapFailed ? toolFailed : textOf(num(sec.countInfo), 0, ''), '0', '−0.5', sec.countInfo == null ? none : fmt(-0.5 * num(sec.countInfo) * weightOf('security'), 1), true),
       row('authEnforcement', sec.authEnforcementFailed == null ? null : (sec.authEnforcementFailed ? 1 : 0), sec.authEnforcementFailed == null ? none : (sec.authDeclared === false ? t('card.authOpen') : sec.authEnforcementFailed ? t('card.authFail') : t('card.authOk')), t('card.authOk'), '−25', sec.authEnforcementFailed == null ? none : sec.authEnforcementFailed ? fmt(-25 * weightOf('security'), 1) : '0', true),
       row('tls', testServer ? 0 : (sec.tlsDisabled == null ? null : (sec.tlsDisabled ? 1 : 0)), testServer ? t('report.testServer') : (sec.tlsDisabled == null ? none : (sec.tlsDisabled ? t('card.tlsOff') : t('card.tlsOn'))), t('card.tlsOn'), '−30', testServer ? '0' : (sec.tlsDisabled == null ? none : sec.tlsDisabled ? fmt(-30 * weightOf('security'), 1) : '0'), true),
       row('sensitiveData', sec.sensitiveDataExposed == null ? null : (sec.sensitiveDataExposed ? 1 : 0), sec.sensitiveDataExposed == null ? none : (sec.sensitiveDataExposed ? t('card.dataLeak') : t('card.dataOk')), t('card.dataOk'), '−20', sec.sensitiveDataExposed == null ? none : sec.sensitiveDataExposed ? fmt(-20 * weightOf('security'), 1) : '0', true),
-      row('hardcodedSecretsCount', secretCount, textOf(secretCount, 0, ''), '0', '−20', secretPenalty == null ? none : fmt(-secretPenalty * weightOf('security'), 1), true)
+      row('hardcodedSecretsCount', secretCount, sec.secretsCheckFailed ? toolFailed : textOf(secretCount, 0, ''), '0', '−20', secretPenalty == null ? none : fmt(-secretPenalty * weightOf('security'), 1), true)
     ]),
     metricBlock('compatibility', parent('compatibility').title, parent('compatibility').score, parent('compatibility').weight, parent('compatibility').contribution, parent('compatibility').threshold, [
       row('interoperability', asPct(comp.interoperability), textOf(asPct(comp.interoperability), 1, '%'), 'Accept / Content-Type', '30%', part('compatibility', 0.3, clamp01(comp.interoperability)), false),

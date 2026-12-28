@@ -184,4 +184,25 @@ public class QualityScoreServiceTests
         Assert.NotEqual(QualityStatus.PASS, result.Status);
         Assert.Contains("documentation", result.Unmeasured);
     }
+
+    [Theory]
+    [InlineData(98, true)]
+    [InlineData(98, false)]
+    [InlineData(88, false)]
+    public void Incomplete_run_always_stops_the_build(double q, bool failOnWarn)
+    {
+        var cfg = new QualityGateConfig { PassThreshold = 90, WarnThreshold = 85, MinSecurityScore = 85 };
+        var d = Incomplete(EvaluateGate(q, 100, cfg, failOnWarn));
+        Assert.Equal("incompleted", d.Verdict);
+        Assert.Equal("FAILURE", d.BuildResult);
+        Assert.Equal("tool_not_started", d.GateReason);
+        Assert.False(d.Passed);
+    }
+
+    [Fact]
+    public void Failed_security_tools_score_zero()
+    {
+        Assert.Equal(80, ComputeSec(new SecMetrics(0, 0, 0, 0, SecretsCheckFailed: true)));
+        Assert.Equal(0, ComputeSec(new SecMetrics(0, 0, 0, 0, ZapFailed: true)));
+    }
 }

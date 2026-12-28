@@ -61,7 +61,8 @@ public class SourceToolsService : ISourceAnalyzer
             adaptability is not null,
             Num(adaptability, "score"),
             Images(adaptability),
-            Flags(root, "replaceabilityChecks"));
+            Flags(root, "replaceabilityChecks"),
+            root.TryGetProperty("oasdiffFailed", out var oasdiffFailed) && oasdiffFailed.ValueKind == JsonValueKind.True);
     }
 
     private static JsonElement? Child(JsonElement root, string name) =>

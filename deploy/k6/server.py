@@ -47,7 +47,7 @@ class Handler(BaseHTTPRequestHandler):
             "p95Ms": metric(latency, "http_req_duration", "p(95)"),
             "p99Ms": metric_or_none(latency, "http_req_duration", "p(99)"),
             "ttfbMs": metric(latency, "http_req_waiting", "med"),
-            "errorRate": metric(latency, "http_req_failed", "rate"),
+            "errorRate": error_rate(latency),
             "rps": metric(load, "http_reqs", "rate"),
             "stages": {
                 "low": stage_point(stages, "low", 1),
@@ -151,6 +151,15 @@ def combined_rate(left, right, name):
     left_passes, left_fails = samples(left, name)
     right_passes, right_fails = samples(right, name)
     return ratio(left_passes + right_passes, left_fails + right_fails)
+
+
+def error_rate(summary):
+    """Доля ошибок. В файле --summary-export k6 хранит долю под ключом value, а не rate.
+    Отсутствие значения — ошибка замера, а не ноль ошибок."""
+    value = metric_or_none(summary, "http_req_failed", "value")
+    if value is None:
+        raise RuntimeError("k6 не вернул долю ошибок http_req_failed")
+    return value
 
 
 def metric(summary, name, key):

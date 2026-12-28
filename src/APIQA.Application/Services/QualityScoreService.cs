@@ -38,7 +38,9 @@ public class QualityScoreService : IQualityScoreService
         bool? SensitiveDataExposed = false,
         int? HardcodedSecretsCount = null,
         int? TotalChecks = null,
-        bool? AuthDeclared = null);
+        bool? AuthDeclared = null,
+        bool? SecretsCheckFailed = null,
+        bool? ZapFailed = null);
 
     public record CompMetrics(
         double? Interoperability, double? BackwardCompatibility,
@@ -99,6 +101,9 @@ public class QualityScoreService : IQualityScoreService
 
     public static double ComputeSec(SecMetrics m)
     {
+        // ZAP был включён, но не завершился: проверка получает 0, прогон — INCOMPLETE.
+        if (m.ZapFailed == true)
+            return 0;
         var penalty =
             m.CountHigh   * 30.0
           + m.CountMedium * 10.0
@@ -131,6 +136,8 @@ public class QualityScoreService : IQualityScoreService
 
     private static double SecretPenalty(SecMetrics m)
     {
+        if (m.SecretsCheckFailed == true)
+            return 20.0;
         if (m.HardcodedSecretsCount is null && m.TotalChecks is null)
             return 0;
         return (m.HardcodedSecretsCount ?? 0) > 0 ? 20.0 : 0.0;
@@ -207,6 +214,18 @@ public class QualityScoreService : IQualityScoreService
         };
         return new GateDecision(status, verdict, build == "SUCCESS", build, reason, passTh, warnTh);
     }
+
+    /// <summary>
+    /// Инструмент не включён или не завершился: прогон INCOMPLETE при любом Q,
+    /// сборка останавливается всегда, в том числе при failOnWarn=false.
+    /// </summary>
+    public static GateDecision Incomplete(GateDecision gate) => gate with
+    {
+        Verdict = "incompleted",
+        Passed = false,
+        BuildResult = "FAILURE",
+        GateReason = "tool_not_started"
+    };
 
     public static (QualityStatus Status, string Verdict, bool Passed) CompareToRecommended(double score, double recommended)
     {

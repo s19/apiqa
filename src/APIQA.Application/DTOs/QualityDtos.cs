@@ -8,7 +8,8 @@ public record ScalIn(double? ThroughputScaling, double? LatencyDegradation, doub
 public record FuncIn(double? Completeness, double? Correctness, double? ContractConformance, double? HttpCompliance, double? Idempotency);
 public record SecIn(int? CountHigh, int? CountMedium, int? CountLow, int? CountInfo,
                     bool? AuthEnforcementFailed, bool? TlsDisabled, bool? SensitiveDataExposed,
-                    int? HardcodedSecretsCount = null, int? TotalChecks = null, bool? AuthDeclared = null);
+                    int? HardcodedSecretsCount = null, int? TotalChecks = null, bool? AuthDeclared = null,
+                    bool? SecretsCheckFailed = null, bool? ZapFailed = null);
 public record CompIn(double? Interoperability, double? BackwardCompatibility, double? OpenApiCompliance, double? ContentNegotiation);
 public record DocIn(double? OpenApiCoverage, double? SchemaCompleteness, double? ErrorCodesCoverage, double? ChangelogPresence, double? ReadmePresence);
 public record PortIn(double? Adaptability, double? Installability, double? Replaceability, int? HardcodedSecretsCount, int? TotalChecks);

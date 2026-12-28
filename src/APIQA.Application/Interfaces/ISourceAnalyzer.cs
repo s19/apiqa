@@ -27,7 +27,8 @@ public record SourceToolsResult(
     bool AdaptabilityChecked = false,
     double Adaptability = 0,
     IReadOnlyList<ImagePin>? Images = null,
-    IReadOnlyDictionary<string, bool>? ReplaceabilityChecks = null);
+    IReadOnlyDictionary<string, bool>? ReplaceabilityChecks = null,
+    bool OasdiffFailed = false);
 
 public interface ISourceAnalyzer
 {
